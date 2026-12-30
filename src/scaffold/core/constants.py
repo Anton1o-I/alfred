@@ -9,6 +9,7 @@ class RequestSource(StrEnum):
     SCHEDULER = "scheduler"
     REACTIVE = "reactive"
     EMAIL = "email"
+    CHAT = "chat"
 
 
 class AgentStatus(StrEnum):

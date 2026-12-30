@@ -60,6 +60,19 @@ def serve(host: str, port: int) -> None:
     asyncio.run(_run_serve(host, port))
 
 
+@main.command(name="chat-serve")
+@click.option(
+    "--host",
+    default="127.0.0.1",
+    help="Address to bind. Keep this at 127.0.0.1 — reach it remotely via "
+    "`tailscale serve`, not by binding wider.",
+)
+@click.option("--port", default=8766, type=int, help="Port to listen on.")
+def chat_serve(host: str, port: int) -> None:
+    """Run Alfred's web chat interface (long-lived), separate from `serve`'s n8n trigger API."""
+    asyncio.run(_run_chat_serve(host, port))
+
+
 @main.command(name="run-routine")
 @click.argument("name")
 @click.option(
@@ -399,6 +412,40 @@ async def _run_serve(host: str, port: int) -> None:
         log_level="info",
         # Single worker; routines are async and the app holds shared state.
         workers=1,
+    )
+    server = uvicorn.Server(config)
+    try:
+        await server.serve()
+    finally:
+        await app.shutdown()
+
+
+async def _run_chat_serve(host: str, port: int) -> None:
+    import os
+
+    import uvicorn
+
+    from alfred.chat.server import create_chat_app
+
+    username = os.environ.get("ALFRED_CHAT_USER", "").strip()
+    password = os.environ.get("ALFRED_CHAT_PASSWORD", "").strip()
+    if not username or not password:
+        click.echo(
+            "ERROR: ALFRED_CHAT_USER / ALFRED_CHAT_PASSWORD are not set. "
+            "Add both to .env before running `alfred chat-serve` "
+            "(generate a password with `openssl rand -hex 24`).",
+            err=True,
+        )
+        raise SystemExit(1)
+
+    app = await _get_app()
+    fastapi_app = create_chat_app(app, username=username, password=password)
+    config = uvicorn.Config(
+        fastapi_app,
+        host=host,
+        port=port,
+        log_level="info",
+        workers=1,  # single worker; the in-memory session store isn't shared across workers
     )
     server = uvicorn.Server(config)
     try:
