@@ -42,21 +42,23 @@ async def run_routine(
     registry = app.routine_registry
 
     if task.agent_name in registry.list_names():
-        mode = (task.message or "").strip().lower() or None
+        # Only single-shot routines ignore a mode; mode-bearing ones need it.
+        # Passing a mode to a single-shot routine just logs a harmless
+        # routine_mode_ignored warning every run, so skip it there.
+        accepts_mode = registry.modes_for(task.agent_name) is not None
+        mode = (task.message or "").strip().lower() or None if accepts_mode else None
         try:
             result = await registry.dispatch(app, task.agent_name, mode)
         except Exception as e:  # noqa: BLE001
-            log.exception(
-                "routine_failed", task=task.name, agent=task.agent_name, error=str(e)
-            )
+            log.exception("routine_failed", task=task.name, agent=task.agent_name, error=str(e))
             return
-        log.info(
-            "routine_finish",
-            task=task.name,
-            agent=task.agent_name,
-            status="success",
-            **(result or {}),
-        )
+        # The routine's own result dict may contain a "status" key (and
+        # other keys that collide with the fixed ones below, e.g. "task"
+        # or "agent") — merge with the result winning, rather than
+        # spreading it into the same log.info call as a duplicate kwarg.
+        log_fields = {"task": task.name, "agent": task.agent_name, "status": "success"}
+        log_fields.update(result or {})
+        log.info("routine_finish", **log_fields)
         return
 
     # Generic fallback for agents not registered as a routine: send through
