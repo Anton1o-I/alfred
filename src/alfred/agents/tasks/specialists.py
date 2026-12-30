@@ -51,7 +51,7 @@ _INPUT_TOKENS_KEY = "input_tokens"
 _OUTPUT_TOKENS_KEY = "output_tokens"
 
 # Sentinel model alias used for cloud routing. The actual cloud model is
-# configured in `config/litellm.yaml`; we just point at the alias here.
+# configured in llm-gateway's `config/litellm.yaml`; we just point at the alias here.
 _CLOUD_MODEL_ALIAS = "cloud-default"
 
 

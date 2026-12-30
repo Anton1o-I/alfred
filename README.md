@@ -115,12 +115,12 @@ cli/main.py          Click CLI entry point
 config/              YAML configuration (agents, budget, models, calendar, etc.)
 tests/               Pytest suite
 docs/                Setup guides and infrastructure decisions
-docker-compose.yml   LiteLLM, Phoenix, n8n, Whisper services
+docker-compose.yml   Phoenix, n8n, Whisper services (LiteLLM + Ollama are in the llm-gateway repo)
 ```
 
 ## Getting started
 
-Prerequisites: Python 3.12+, `uv`, Docker with NVIDIA Container Toolkit, an RTX-class GPU, and an Ollama install on the host.
+Prerequisites: Python 3.12+, `uv`, Docker with NVIDIA Container Toolkit, and an RTX-class GPU. LiteLLM and Ollama run from a separate repo, [llm-gateway](https://github.com/Anton1o-I/llm-gateway).
 
 ```bash
 # Install dependencies
@@ -133,8 +133,12 @@ cp .env.example .env
 # Bring up the supporting services
 docker compose up -d
 
-# Pull the local model on the GPU host
-ollama pull phi4:14b-q4_K_M
+# Clone llm-gateway, follow its README, and use the same LITELLM_MASTER_KEY in both .env files
+git clone https://github.com/Anton1o-I/llm-gateway ../llm-gateway
+
+# Once the gateway is up, pull the local models
+docker exec alfred-ollama ollama pull qwen3:14b
+docker exec alfred-ollama ollama pull qwen3.5:9b
 
 # Smoke test
 uv run alfred ask "What can you help me with?"
