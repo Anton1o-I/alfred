@@ -44,7 +44,6 @@ logs/
 *.log
 data/digests/
 data/sim_briefings/
-data/curator_eval/
 
 # Coverage and testing
 .coverage
