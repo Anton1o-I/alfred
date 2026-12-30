@@ -1,10 +1,16 @@
+# TODO(security #11): pin every image below to a specific tag (ideally
+# digest, e.g. `image@sha256:…`) once the stack has run once on this host.
+# Floating `:latest` / `:main-latest` tags are a supply-chain risk: a
+# compromised upstream image lands on next `docker compose pull`. Read the
+# current digests with `docker compose images --quiet | xargs docker inspect`
+# and substitute them in.
 services:
   # ── Model Gateway ──────────────────────────────────────────
   litellm:
     image: ghcr.io/berriai/litellm:main-latest
     container_name: alfred-litellm
     ports:
-      - "4000:4000"
+      - "127.0.0.1:4000:4000"
     volumes:
       - ./config/litellm.yaml:/app/config.yaml
     command: ["--config", "/app/config.yaml", "--port", "4000"]
@@ -24,9 +30,9 @@ services:
     image: arizephoenix/phoenix:latest
     container_name: alfred-phoenix
     ports:
-      - "6006:6006"   # UI
-      - "4317:4317"   # OTLP gRPC
-      - "4318:4318"   # OTLP HTTP
+      - "127.0.0.1:6006:6006"   # UI (reach via SSH tunnel)
+      - "127.0.0.1:4317:4317"   # OTLP gRPC
+      - "127.0.0.1:4318:4318"   # OTLP HTTP
     environment:
       - PHOENIX_WORKING_DIR=/data
     volumes:
@@ -40,11 +46,16 @@ services:
     image: ollama/ollama:latest
     container_name: alfred-ollama
     ports:
-      - "11434:11434"
+      - "127.0.0.1:11434:11434"
     environment:
       - OLLAMA_HOST=0.0.0.0:11434
       # Match the host install pattern — unload model from VRAM after 5 min idle.
       - OLLAMA_KEEP_ALIVE=5m
+      # Explicit instead of relying on Ollama's default — curator's
+      # triage_concurrency matches this. Without it, client-side concurrency
+      # just queues requests server-side and they can blow their timeout
+      # waiting, not executing.
+      - OLLAMA_NUM_PARALLEL=2
     volumes:
       - ollama_models:/root/.ollama
     deploy:
@@ -63,7 +74,7 @@ services:
     image: ghcr.io/speaches-ai/speaches:latest-cuda
     container_name: alfred-whisper
     ports:
-      - "8000:8000"
+      - "127.0.0.1:8000:8000"
     environment:
       # Default model. Change to Systran/faster-whisper-large-v3-turbo for speed,
       # Systran/faster-whisper-large-v3 for max accuracy.
@@ -89,13 +100,23 @@ services:
     image: n8nio/n8n:latest
     container_name: alfred-n8n
     ports:
-      - "5678:5678"
+      - "5678:5678"   # reach via SSH tunnel; basic auth is defence in depth
     environment:
-      - N8N_HOST=0.0.0.0
+      - N8N_HOST=127.0.0.1
       - N8N_PORT=5678
       - N8N_PROTOCOL=http
+      # Loopback-only over plain HTTP, so the cookie's Secure flag would block login.
+      # Keep false until a TLS-terminating reverse proxy is in front of n8n.
       - N8N_SECURE_COOKIE=false
+      - N8N_BASIC_AUTH_ACTIVE=true
+      - N8N_BASIC_AUTH_USER=${N8N_BASIC_AUTH_USER}
+      - N8N_BASIC_AUTH_PASSWORD=${N8N_BASIC_AUTH_PASSWORD}
       - WEBHOOK_URL=${N8N_WEBHOOK_URL:-http://localhost:5678/}
+    # Lets workflows reach `alfred serve` running on the host (systemd
+    # service, not in compose). Address it as `http://host.docker.internal:8765`
+    # from inside HTTP Request nodes.
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     volumes:
       - n8n_data:/home/node/.n8n
     restart: unless-stopped

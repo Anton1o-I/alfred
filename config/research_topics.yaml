@@ -31,6 +31,15 @@ topics:
       reasoning. Both research and production patterns.
     weight: 1.2
 
+  - id: evaluation
+    name: "Evaluation & benchmarking"
+    description: >
+      Eval methodology, benchmark design and critique, LLM-as-judge
+      techniques, measuring agent/model capability and failure modes.
+      Prefer items that question or improve how we measure, not just new
+      leaderboard numbers.
+    weight: 1.2
+
   - id: ai_engineering
     name: "AI engineering & MLOps"
     description: >

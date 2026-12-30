@@ -16,12 +16,31 @@ model_list:
       think: false
       drop_params: false   # don't strip `think` — Ollama recognizes it even though OpenAI doesn't
 
-  - model_name: local-fast
+  # Batched triage classification — small/fast model, short timeout so a
+  # stuck call fails quickly instead of queueing behind OLLAMA_NUM_PARALLEL.
+  # Replaces the old local-fast slot (never used by any agent).
+  - model_name: local-triage
     litellm_params:
-      model: ollama/qwen3:14b
+      model: ollama/qwen3.5:9b
       api_base: os.environ/OLLAMA_BASE_URL
-      timeout: 60
-      max_tokens: 2048
+      timeout: 40
+      max_tokens: 768
+      temperature: 0.2
+      num_ctx: 8192
+      think: false
+      drop_params: false
+
+  # Higher-quality local tier (MoE, ~3B active params/token — stays fast
+  # despite the larger total size). Added 2026-12-29 as an upgrade path;
+  # scoped as its own tier rather than replacing local-default so existing
+  # agents (calendar, tasks, briefings) are unaffected. Not yet wired into
+  # any agent — available for curator or future local-heavy work.
+  - model_name: local-strong
+    litellm_params:
+      model: ollama/qwen3.5:35b-a3b
+      api_base: os.environ/OLLAMA_BASE_URL
+      timeout: 120
+      max_tokens: 4096
       temperature: 0.2
       num_ctx: 8192
       think: false
@@ -59,6 +78,13 @@ router_settings:
 # ── General settings ─────────────────────────────────────────
 general_settings:
   master_key: os.environ/LITELLM_MASTER_KEY
+  # Alfred tracks spend in its own `budget/` module against SQLite; we don't
+  # run a Postgres for LiteLLM. Recent proxy builds assume a DB on the
+  # request path, which 400s with `no_db_connection`. These three flags tell
+  # the proxy to skip the DB writes and proceed when the DB is absent.
+  disable_spend_logs: true
+  disable_adding_master_key_hash_to_db: true
+  allow_requests_on_db_unavailable: true
 
 litellm_settings:
   drop_params: true   # silently drop unsupported params per provider

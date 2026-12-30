@@ -59,9 +59,15 @@ class CuratorConfig:
     # Minimum content length (chars) for an item to even enter triage.
     # Drops quote-posts, link-only shares, and other low-effort fluff.
     min_content_length: int = 200
-    # Concurrency caps prevent slamming the local GPU (or hitting cloud rate limits)
-    triage_concurrency: int = 4
+    # Concurrency caps prevent slamming the local GPU (or hitting cloud rate limits).
+    # triage_concurrency must match OLLAMA_NUM_PARALLEL (docker-compose.yml) —
+    # higher values just queue server-side and risk the client timeout.
+    triage_concurrency: int = 2
     synthesis_concurrency: int = 4
+    # Items per triage LLM call. Batching cuts call count ~8x vs one call per
+    # item, which is what was causing Ollama timeouts under the old per-item
+    # scheme (see _triage_batch).
+    triage_batch_size: int = 8
 
     @property
     def topics_by_id(self) -> dict[str, dict[str, Any]]:
@@ -96,11 +102,23 @@ def _load_yaml(path: Path) -> dict[str, Any]:
 
 
 class TriageDecision(BaseModel):
-    """Output of the triage pass — per-item relevance scoring."""
+    """Per-item relevance scoring — the piece of a batch result mapped back to one item."""
 
     topic_id: str = Field(description="The topic ID this item best fits, or 'none'")
     relevance: float = Field(ge=0, le=5, description="Relevance score 0-5 against user context")
     rationale: str = Field(description="One sentence justification")
+
+
+class BatchTriageDecision(TriageDecision):
+    """One item's decision within a batch — index ties it back to the input list."""
+
+    index: int = Field(description="0-based index of the item this decision is for")
+
+
+class TriageBatchOutput(BaseModel):
+    """Output of one batched triage call — one decision per input item."""
+
+    decisions: list[BatchTriageDecision]
 
 
 class SynthesisOutput(BaseModel):
@@ -129,13 +147,13 @@ def _build_triage_agent(
     litellm_client: LiteLLMClient,
     model_name: str,
     prompt_version: str | None = None,
-) -> tuple[Agent[None, TriageDecision], str]:
-    """Build the triage agent. Returns (agent, prompt_fqn) for audit logging."""
+) -> tuple[Agent[None, TriageBatchOutput], str]:
+    """Build the batched triage agent. Returns (agent, prompt_fqn) for audit logging."""
     prompt = load_prompt("curator.triage", version=prompt_version)
     model = _build_provider(litellm_client, model_name)
     agent = Agent(
         model=model,
-        output_type=TriageDecision,
+        output_type=TriageBatchOutput,
         system_prompt=prompt.body,
     )
     return agent, prompt.fqn
@@ -160,17 +178,7 @@ def _build_synthesis_agent(
 # ── Triage and synthesis passes ──────────────────────────────
 
 
-async def _triage_item(
-    agent: Agent[None, TriageDecision],
-    item: CandidateItem,
-    user_context: dict[str, Any],
-    topics: list[dict[str, Any]],
-    prompt_fqn: str = "curator.triage",
-    model_name: str = "local-default",
-) -> tuple[CandidateItem, TriageDecision | None]:
-    topic_menu = "\n".join(
-        f"  - {t['id']}: {t['name']} — {t['description'].strip()}" for t in topics
-    )
+def _render_item_for_triage(index: int, item: CandidateItem) -> str:
     hints = ", ".join(item.topic_hints) if item.topic_hints else "(none)"
     authors_str = ", ".join(item.authors) if item.authors else "(none listed)"
     matched_authors = (
@@ -179,24 +187,47 @@ async def _triage_item(
     matched_labs = (
         ", ".join(item.matched_labs) if item.matched_labs else "(none)"
     )
-
-    prompt = (
-        f"USER PROFILE:\n{json.dumps(user_context, indent=2)}\n\n"
-        f"AVAILABLE TOPICS:\n{topic_menu}\n\n"
-        f"CONTENT TO TRIAGE:\n"
+    return (
+        f"ITEM {index}:\n"
         f"Title: {item.title}\n"
         f"Source: {item.source_name}\n"
         f"Source's topic hints: {hints}\n"
         f"Authors: {authors_str}\n"
         f"AUTHORSHIP SIGNAL — matched top-tier authors: {matched_authors}\n"
         f"AUTHORSHIP SIGNAL — matched top-tier labs in abstract: {matched_labs}\n"
-        f"Summary/abstract: {item.summary}\n\n"
-        f"Classify into a topic_id from the list above (or 'none' if no fit), "
-        f"and score relevance 0-5 against the user profile. For arXiv "
-        f"submissions in particular, treat presence of matched top-tier "
-        f"authors or labs as a positive signal of substantive work; "
-        f"absence of those signals is not disqualifying but should raise "
-        f"the bar for high scores."
+        f"Summary/abstract: {item.summary}"
+    )
+
+
+async def _triage_batch(
+    agent: Agent[None, TriageBatchOutput],
+    items: list[CandidateItem],
+    user_context: dict[str, Any],
+    topics: list[dict[str, Any]],
+    prompt_fqn: str = "curator.triage",
+    model_name: str = "local-triage",
+) -> list[tuple[CandidateItem, TriageDecision | None]]:
+    """Triage a batch of items in a single LLM call. Falls back to None per
+    item (not per batch) on a malformed or missing index in the response, so
+    one bad item doesn't drop the rest of the batch."""
+    topic_menu = "\n".join(
+        f"  - {t['id']}: {t['name']} — {t['description'].strip()}" for t in topics
+    )
+    items_block = "\n\n".join(
+        _render_item_for_triage(i, item) for i, item in enumerate(items)
+    )
+
+    prompt = (
+        f"USER PROFILE:\n{json.dumps(user_context, indent=2)}\n\n"
+        f"AVAILABLE TOPICS:\n{topic_menu}\n\n"
+        f"CONTENT TO TRIAGE ({len(items)} items):\n{items_block}\n\n"
+        f"For EACH item above, classify into a topic_id from the list above "
+        f"(or 'none' if no fit), and score relevance 0-5 against the user "
+        f"profile. For arXiv submissions in particular, treat presence of "
+        f"matched top-tier authors or labs as a positive signal of "
+        f"substantive work; absence of those signals is not disqualifying "
+        f"but should raise the bar for high scores. Return exactly one "
+        f"decision per item, with `index` matching the ITEM number."
     )
 
     try:
@@ -213,10 +244,18 @@ async def _triage_item(
                 input_tokens=usage.input_tokens or 0,
                 output_tokens=usage.output_tokens or 0,
             )
-        return item, result.output
+        by_index = {d.index: d for d in result.output.decisions}
     except Exception as e:
-        log.warning("triage_failed", title=item.title[:60], error=str(e))
-        return item, None
+        log.warning("triage_batch_failed", size=len(items), error=str(e))
+        by_index = {}
+
+    out: list[tuple[CandidateItem, TriageDecision | None]] = []
+    for i, item in enumerate(items):
+        decision = by_index.get(i)
+        if decision is None:
+            log.warning("triage_missing_decision", title=item.title[:60], index=i)
+        out.append((item, decision))
+    return out
 
 
 async def _synthesize_item(
@@ -358,25 +397,32 @@ class CuratorAgent(AgentBase):
             )
             candidates = candidates[:max_candidates]
 
-        # 2. Triage (always local — cheap, fast). Throttled to avoid swamping the GPU.
-        triage_agent, triage_prompt_fqn = _build_triage_agent(self._llm, "local-default")
+        # 2. Triage (always local — cheap, fast). Batched to cut LLM call count
+        # (was one call per candidate — the main source of Ollama timeouts
+        # under load); concurrency throttled to match OLLAMA_NUM_PARALLEL.
+        triage_agent, triage_prompt_fqn = _build_triage_agent(self._llm, "local-triage")
         log.info("curator_using_prompt", phase="triage", prompt=triage_prompt_fqn)
         triage_sem = asyncio.Semaphore(cfg.triage_concurrency)
+        batches = [
+            candidates[i : i + cfg.triage_batch_size]
+            for i in range(0, len(candidates), cfg.triage_batch_size)
+        ]
 
-        async def triage_bounded(item: CandidateItem):
+        async def triage_batch_bounded(batch: list[CandidateItem]):
             async with triage_sem:
-                return await _triage_item(
+                return await _triage_batch(
                     triage_agent,
-                    item,
+                    batch,
                     cfg.user_context,
                     cfg.topics,
                     prompt_fqn=triage_prompt_fqn,
-                    model_name="local-default",
+                    model_name="local-triage",
                 )
 
-        triage_results = await asyncio.gather(
-            *(triage_bounded(item) for item in candidates)
+        batch_results = await asyncio.gather(
+            *(triage_batch_bounded(batch) for batch in batches)
         )
+        triage_results = [pair for batch in batch_results for pair in batch]
 
         # Attach triage outputs; apply topic weight × source quality weight; filter
         topic_weights = {t["id"]: t.get("weight", 1.0) for t in cfg.topics}

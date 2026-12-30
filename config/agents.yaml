@@ -1,3 +1,6 @@
+# `allowed_tools` documents intent only — current agents are LangGraph
+# workflows with hard-coded nodes, so there is no runtime dispatcher to
+# enforce them. Treat these lists as a design checkpoint, not a sandbox.
 calendar:
   description: "Family calendar management, scheduling, and conflict detection"
   enabled: true

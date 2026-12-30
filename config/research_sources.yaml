@@ -42,6 +42,16 @@ sources:
     category: "cs.AI"
     topic_hints: [ml_research, ai_agents]
 
+  - name: "arXiv cs.MA (Multiagent Systems)"
+    type: arxiv
+    category: "cs.MA"
+    topic_hints: [ai_agents]
+
+  - name: "arXiv stat.ML (Statistics - Machine Learning)"
+    type: arxiv
+    category: "stat.ML"
+    topic_hints: [ml_research]
+
   - name: "Hugging Face Papers"
     type: rss
     url: "https://huggingface.co/papers"
@@ -108,6 +118,11 @@ sources:
   # Anthropic Research does not publish a working RSS feed (verified
   # 2026-05-17). Coverage comes via Stanford HAI above and via Import AI
   # below (Jack Clark, Anthropic co-founder, weekly).
+
+  - name: "Alignment Forum"
+    type: rss
+    url: "https://www.alignmentforum.org/feed.xml"
+    topic_hints: [ai_safety]
 
   # ── Industry analysis / newsletters ──────────────────────
   # Added 2026-05-17 to replace dropped foundation-lab feeds. These
