@@ -4,6 +4,42 @@ Tracked work items not yet scheduled. Newest at top.
 
 ---
 
+## Verify the curator-triage decision-model repos before running either
+
+**Status:** Blocked on manual verification — can't be done from inside a
+Claude Code session with no web access.
+
+**Context:** `docs/curator-triage-decision-model.md` names two Hugging
+Face repos to test as a replacement for the prompted LLM call in curator
+triage: `perplexity-ai/pplx-decider-flash-v1.3` and
+`StrandsAgents/strands-decider-E2B-gemma4-v2-2611`. Neither name could be
+confirmed to exist or to be controlled by the org it claims during this
+session. The export + labelling file (step 1 of the experiment) are done
+and don't touch either model; this item blocks step 2 (actually running
+them).
+
+**What to check before pulling or running either:**
+- The repo exists on HF under the claimed org, and the org is who it
+  claims to be (not a same-ish-named squat on a recognizable brand).
+- The model card actually describes what the doc claims (typed-question,
+  no-training, per-option-probability decision model).
+- What code runs on load — the doc itself notes the Perplexity model
+  "runs Python code from its repo" (custom modeling code, likely
+  `trust_remote_code=True` or equivalent). Read the actual `.py` files
+  for network calls, subprocess/exec, writes outside the expected cache
+  dir, or anything obfuscated — before first execution, not after.
+- Pin an exact revision/commit hash once verified, not a moving tag.
+- First run sandboxed: no filesystem/network access beyond the HF
+  download and a scratch cache dir — not on a box with live SSH keys,
+  `.env`, or the LiteLLM master key reachable.
+
+**Acceptance:** both repos either confirmed safe (existence, ownership,
+code reviewed, revision pinned) or rejected/replaced with an alternative,
+written up before any `pip install` / `from_pretrained` call against
+either happens.
+
+---
+
 ## Gmail mobile still trims the daily briefing email
 
 **Status:** Accepted limitation for now. Web Gmail + iOS Mail render
