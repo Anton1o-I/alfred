@@ -1,9 +1,9 @@
-"""Unit tests for the list-by-assignee filter helpers in tasks workflow.
+"""Unit tests for the list-by-assignee filter helpers in the tasks agent.
 
 Covers:
-- `_resolve_assignee_filter`: phrase → assignee slot resolution incl.
+- `resolve_assignee_filter`: phrase → assignee slot resolution incl.
   household aliases and case-insensitive display names.
-- `_filter_pending_by_assignee`: personal slots do NOT include household
+- `filter_pending_by_assignee`: personal slots do NOT include household
   chores; household filter only matches household chores.
 """
 
@@ -14,9 +14,9 @@ from types import SimpleNamespace
 
 import pytest
 
-from alfred.agents.tasks.workflow import (
-    _filter_pending_by_assignee,
-    _resolve_assignee_filter,
+from alfred.agents.tasks.listing import (
+    filter_pending_by_assignee,
+    resolve_assignee_filter,
 )
 
 NAME_MAP = {"primary": "Alex", "secondary": "Sam"}
@@ -47,8 +47,8 @@ NAME_MAP = {"primary": "Alex", "secondary": "Sam"}
         ("   ", None),
     ],
 )
-def test_resolve_assignee_filter(reference: str, expected: str | None) -> None:
-    assert _resolve_assignee_filter(reference, NAME_MAP) == expected
+def testresolve_assignee_filter(reference: str, expected: str | None) -> None:
+    assert resolve_assignee_filter(reference, NAME_MAP) == expected
 
 
 def _fake_status(assignee: str, chore_id: str) -> SimpleNamespace:
@@ -70,7 +70,7 @@ def test_filter_personal_excludes_household() -> None:
         _fake_status("household", "take-out-trash"),
         _fake_status("secondary", "clean-bathrooms"),
     ]
-    result = _filter_pending_by_assignee(statuses, "primary")
+    result = filter_pending_by_assignee(statuses, "primary")
     assert [s.chore.id for s in result] == ["mow-lawn"]
 
 
@@ -82,7 +82,7 @@ def test_filter_household_excludes_personal() -> None:
         _fake_status("household", "clean-kitchen"),
         _fake_status("secondary", "clean-bathrooms"),
     ]
-    result = _filter_pending_by_assignee(statuses, "household")
+    result = filter_pending_by_assignee(statuses, "household")
     assert sorted(s.chore.id for s in result) == ["clean-kitchen", "take-out-trash"]
 
 
@@ -92,11 +92,11 @@ def test_filter_secondary_only() -> None:
         _fake_status("household", "take-out-trash"),
         _fake_status("secondary", "clean-bathrooms"),
     ]
-    result = _filter_pending_by_assignee(statuses, "secondary")
+    result = filter_pending_by_assignee(statuses, "secondary")
     assert [s.chore.id for s in result] == ["clean-bathrooms"]
 
 
 def test_filter_returns_empty_when_no_match() -> None:
     statuses = [_fake_status("household", "take-out-trash")]
-    result = _filter_pending_by_assignee(statuses, "primary")
+    result = filter_pending_by_assignee(statuses, "primary")
     assert result == []

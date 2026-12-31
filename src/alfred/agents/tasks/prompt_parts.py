@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 
-def name_mapping_block(name_map: dict[str, str]) -> str:
+
+def name_mapping_block(name_map: Mapping[str, str]) -> str:
     """Render a 'primary = <name>, secondary = <name>' hint into the prompt.
 
     Returns an empty string when no names are configured — the model then
