@@ -1,0 +1,21 @@
+id: shame.request
+description: "Asks for one roast per overdue chore, with sample lines."
+model_compatibility: [local-default]
+versions:
+  - version: "1.0"
+    status: active
+    author: alfred
+    created: "2026-12-31"
+    changelog: Moved out of the code, text unchanged.
+    body: |
+      Examples of the voice (do not echo these; they are anchors only):
+      {examples}
+
+      Now write one roast for each of the following chores. Match the tier's escalation. Keep each roast ≤ 80 characters.
+
+      Chores:
+      {chores}
+
+      Return a single JSON object with this exact shape:
+      {{"lines": [{{"chore_id": "<id>", "roast": "<≤80 char roast>"}}, ...]}}
+      One entry per input chore. Use the exact chore_id we provided. No trailing commas, no markdown fence, no commentary.

@@ -26,7 +26,8 @@ import structlog
 from opentelemetry import trace
 from pydantic import BaseModel
 
-from alfred.specialists.celebrate.prompts import CHEER_SYSTEM, build_cheer_prompt
+from alfred.prompts import load_prompt
+from alfred.specialists.celebrate.prompts import build_cheer_prompt
 
 log = structlog.get_logger()
 _tracer = trace.get_tracer("alfred.specialists.completion_cheer")
@@ -123,7 +124,7 @@ async def generate_cheer(
             resp = await client._client.chat.completions.create(  # noqa: SLF001
                 model=model_name,
                 messages=[
-                    {"role": "system", "content": CHEER_SYSTEM},
+                    {"role": "system", "content": load_prompt("celebrate.cheer").text},
                     {"role": "user", "content": prompt},
                 ],
                 temperature=_CHEER_TEMPERATURE,

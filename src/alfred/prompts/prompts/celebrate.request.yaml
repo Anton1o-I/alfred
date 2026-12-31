@@ -1,0 +1,21 @@
+id: celebrate.request
+description: "Asks for praise for one finished chore, with sample lines."
+model_compatibility: [local-default]
+versions:
+  - version: "1.0"
+    status: active
+    author: alfred
+    created: "2026-12-31"
+    changelog: Moved out of the code, text unchanged.
+    body: |
+      Examples of the voice (do not echo these; they are anchors only):
+      {examples}
+
+      Now write one celebration for the chore below. Comment on the RESOLVED state, not the actor. Keep it ≤ 80 characters.
+
+      Chore:
+      {chore}
+
+      Return a single JSON object with this exact shape:
+      {{"cheer": "<affirmation + situational comment, ≤95 chars total>"}}
+      No trailing commas, no markdown fence, no commentary.

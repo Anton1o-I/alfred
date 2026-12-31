@@ -11,9 +11,9 @@ from typing import Any
 
 import pytest
 
+from alfred.prompts import load_prompt
 from alfred.specialists.celebrate.prompts import (
     CHEER_FEW_SHOT,
-    CHEER_SYSTEM,
     build_cheer_prompt,
 )
 from alfred.specialists.celebrate.specialist import (
@@ -45,14 +45,14 @@ def test_build_cheer_prompt_includes_title_and_json_instruction() -> None:
 
 
 def test_system_prompt_calls_out_voice_rules() -> None:
-    assert "ONE line" in CHEER_SYSTEM
-    assert "95 characters" in CHEER_SYSTEM
-    assert "JSON" in CHEER_SYSTEM
+    assert "ONE line" in load_prompt("celebrate.cheer").text
+    assert "95 characters" in load_prompt("celebrate.cheer").text
+    assert "JSON" in load_prompt("celebrate.cheer").text
     # Reverse-roast directive is the core voice rule — guard against drift.
-    assert "REVERSE" in CHEER_SYSTEM
+    assert "REVERSE" in load_prompt("celebrate.cheer").text
     # Affirmation prefix is mandatory; guard against drift.
-    assert "Well done" in CHEER_SYSTEM
-    assert "Bravo" in CHEER_SYSTEM
+    assert "Well done" in load_prompt("celebrate.cheer").text
+    assert "Bravo" in load_prompt("celebrate.cheer").text
 
 
 def test_few_shot_covers_diverse_categories() -> None:

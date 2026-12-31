@@ -22,18 +22,8 @@ log = structlog.get_logger()
 
 
 _NO_AGENT = "none"
-_ROUTER_PROMPT = (
-    "You are a request router. Pick the agent that should handle the user's newest message.\n\n"
-    "Available agents:\n{agents}\n\n"
-    "The message may include earlier turns of the conversation. Route the newest message, not "
-    "the earlier ones. If it is a short reply such as 'yes', 'save' or a number, it answers the "
-    "assistant's last turn, so pick the agent that turn was about.\n\n"
-    "If no agent fits, pick none."
-)
-
-
-def _router_prompt(agent_list: str, previous_agent: str) -> str:
-    prompt = _ROUTER_PROMPT.format(agents=agent_list)
+def _router_prompt(template: str, agent_list: str, previous_agent: str) -> str:
+    prompt = template.format(agents=agent_list)
     if previous_agent:
         prompt += f"\n\nThe assistant's last turn came from: {previous_agent}"
     return prompt
@@ -61,9 +51,12 @@ def _read_choice(content: str) -> str:
 def create_intent_classifier(
     client: LiteLLMClient,
     registry: AgentRegistry,
+    prompt_template: str,
     model: str = "local-default",
 ):
     """Create the intent classification node.
+
+    `prompt_template` comes from the application and must contain {agents}.
 
     `model` is the LiteLLM alias used for the routing call — kept local
     by default since classification is cheap and runs on every request.
@@ -90,7 +83,7 @@ def create_intent_classifier(
         response = await client.complete(
             messages=[{"role": "user", "content": state["user_message"]}],
             model=model,
-            system=_router_prompt(agent_list, state.get("previous_agent", "")),
+            system=_router_prompt(prompt_template, agent_list, state.get("previous_agent", "")),
             max_tokens=50,
             json_schema=_router_schema(names),
         )

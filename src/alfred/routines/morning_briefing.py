@@ -30,6 +30,7 @@ from alfred.agents.calendar.briefing import (
     analyze_day,
     analyze_week,
 )
+from alfred.prompts import load_prompt
 from alfred.routines._common import (
     _build_assignee_names,
     _calendar_timezone,
@@ -82,51 +83,6 @@ class MorningNarrative(BaseModel):
         default_factory=list,
         description="0-3 short bullets on the shape of TODAY. Skip if nothing notable.",
     )
-
-
-# ── Prompt ────────────────────────────────────────────────────────────────
-
-
-_MORNING_PROMPT = (
-    "You are writing a brief, friendly morning briefing for one person.\n"
-    "Three sections may appear: today's events, household chores (overdue\n"
-    "and due-today only), and a week-ahead glance. Decide which section\n"
-    "(events vs. chores) LEADS the email, then write a short narrative\n"
-    "and ONE sentence framing the rest of the week.\n"
-    "\n"
-    "Today: {today_label}\n"
-    "Timezone: {tz}\n"
-    "\n"
-    "Today's events ({event_count}):\n"
-    "{events_block}\n"
-    "\n"
-    "Event analysis (computed):\n"
-    "- Total scheduled time today: {total_minutes} minutes\n"
-    "- First event starts at: {first_start}\n"
-    "- Last event ends at: {last_end}\n"
-    "- Open blocks (>= 60 min): {open_blocks}\n"
-    "- Tight transitions (< 15 min): {tight_transitions}\n"
-    "\n"
-    "Chores (overdue + due today only — not tomorrow):\n"
-    "{chores_block}\n"
-    "\n"
-    "Week ahead — by-day counts (next 7 days starting tomorrow):\n"
-    "{week_block}\n"
-    "Week totals: {week_event_count} events, busiest {busiest_day}, "
-    "lightest {lightest_day}.\n"
-    "\n"
-    "Tone & content rules:\n"
-    "- Friendly but understated. No forced cheer, no emoji.\n"
-    "- Name today's events specifically (title + time) when they exist.\n"
-    "- Never call a 'due today' chore 'overdue'.\n"
-    "- The week_headline must reflect the by-day pattern above. ONE sentence.\n"
-    "- Observations only for structural notes about TODAY (open blocks,\n"
-    "  tight transitions). Empty list if nothing notable.\n"
-    "\n"
-    "Never invent events, chores, or names not in the data above.\n"
-    "\n"
-    "Return a typed MorningNarrative."
-)
 
 
 # ── Routine ───────────────────────────────────────────────────────────────
@@ -297,7 +253,7 @@ async def _generate_morning_narrative(
     events_block = _render_events_plain(today_events, tz)
     chores_block = _render_chores_for_prompt(categorized_chores, assignee_names)
     week_block = render_week_ahead_bullets_plain(week_by_day, tz)
-    prompt = _MORNING_PROMPT.format(
+    prompt = load_prompt("briefing.morning").fill(
         today_label=today.strftime("%A, %B %-d, %Y"),
         tz=tz.key,
         event_count=today_analysis["event_count"],

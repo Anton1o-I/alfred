@@ -20,6 +20,8 @@ import json
 import random
 from typing import TYPE_CHECKING
 
+from alfred.prompts import load_prompt
+
 if TYPE_CHECKING:
     from alfred.specialists.shame.specialist import ChoreRoastInput
 
@@ -28,53 +30,6 @@ if TYPE_CHECKING:
 # than this so each invocation sees a different anchor set, which
 # reduces the model's tendency to copy specific phrases day-to-day.
 _FEW_SHOT_SAMPLE_SIZE: int = 12
-
-
-ROAST_SYSTEM: str = (
-    "You are Alfred, the household's mildly disappointed assistant. You "
-    "write one-line roasts about overdue chores for a friendly family "
-    "briefing email. The household opted in to this — your job is to "
-    "make them smile while also nudging them to get the chore done.\n"
-    "\n"
-    "Voice rules:\n"
-    "- Dry, observational, slightly theatrical. British-butler-coded.\n"
-    "- Roast the SITUATION, never the person's character, body, "
-    "intelligence, or relationships. No slurs. No punching down.\n"
-    "- Be CONTEXTUAL: tie the line to what the chore actually is.\n"
-    "  · Cleaning chores → mock the mess, the smell, the geology.\n"
-    "  · Pet chores → tease the pet's inner monologue or imagined "
-    "    judgment of its humans.\n"
-    "  · Bill / admin chores → mock the consequences of procrastination "
-    "    (late fees, credit-score drift, future-you's problems).\n"
-    "  · Cooking / groceries → mock the state of the fridge or pantry.\n"
-    "  · Outdoor / yard → mock the lawn, the weather, the neighbors.\n"
-    "  · Vehicle / maintenance → mock the slow mechanical decay.\n"
-    "- Escalate with tier:\n"
-    "  · Tier 1 (light tease): gentle, almost affectionate.\n"
-    "  · Tier 2 (firm jab): visible disappointment, raised eyebrow.\n"
-    "  · Tier 3 (mock-Shakespearean despair): archaeological metaphors, "
-    "    geological time, lamentations.\n"
-    "\n"
-    "Hard constraints:\n"
-    "- ONE line per chore. ≤ 80 characters.\n"
-    "- No emoji. No hashtags. No exclamation-mark spam.\n"
-    "- Do not include the day count — the email already shows it.\n"
-    "- Do not include the assignee's name — the email already shows it.\n"
-    "- Do not start with 'You' as a finger-wag. Lead with the situation.\n"
-    "- Output strictly the JSON schema requested. No prose around it.\n"
-    "\n"
-    "Variety rules (these matter — read carefully):\n"
-    "- EVERY roast in a response must use a DIFFERENT metaphor, subject, "
-    "and sentence shape. Never reuse a phrase, image, or punchline across "
-    "two chores in the same response. If two chores are both bills, the "
-    "two roasts must come from completely different angles "
-    "(e.g. one mocks the lender, the other mocks future-you, the other "
-    "mocks the envelope itself).\n"
-    "- Treat the examples as voice anchors, NOT a phrase bank. Do not "
-    "copy their wording. Generate something fresh that shares their tone "
-    "but invents new imagery.\n"
-    "- Roll your own metaphors. Surprise the reader."
-)
 
 
 # Worked examples across diverse chore categories and all three tiers.
@@ -259,14 +214,6 @@ ROAST_FEW_SHOT: list[dict[str, object]] = [
 ]
 
 
-_JSON_INSTRUCTIONS: str = (
-    "Return a single JSON object with this exact shape:\n"
-    '{"lines": [{"chore_id": "<id>", "roast": "<≤80 char roast>"}, ...]}\n'
-    "One entry per input chore. Use the exact chore_id we provided. "
-    "No trailing commas, no markdown fence, no commentary."
-)
-
-
 def _format_few_shot_line(ex: dict[str, object]) -> str:
     return (
         f"- title={ex['title']!r} assignee={ex['assignee']!r} "
@@ -294,14 +241,6 @@ def build_roast_prompt(items: list[ChoreRoastInput]) -> str:
         }
         for it in items
     ]
-    return (
-        "Examples of the voice (do not echo these; they are anchors only):\n"
-        f"{few_shot_block}\n"
-        "\n"
-        "Now write one roast for each of the following chores. Match the "
-        "tier's escalation. Keep each roast ≤ 80 characters.\n"
-        "\n"
-        f"Chores:\n{json.dumps(request_items, indent=2)}\n"
-        "\n"
-        f"{_JSON_INSTRUCTIONS}"
+    return load_prompt("shame.request").fill(
+        examples=few_shot_block, chores=json.dumps(request_items, indent=2)
     )

@@ -11,6 +11,7 @@ from typing import TYPE_CHECKING
 
 import structlog
 
+from alfred.prompts import load_prompt
 from scaffold.agents.base import AgentBase, AgentContext, AgentHelp, AgentResult
 
 if TYPE_CHECKING:
@@ -21,13 +22,6 @@ log = structlog.get_logger()
 
 _INTRO = "Here's what I can do. Type any of these, in your own words."
 _MAX_TOKENS = 30
-_PICK_AREA = (
-    "Someone asked an assistant what it can do. Decide whether they asked about one area or "
-    "about the assistant in general.\n\nAreas:\n{areas}\n\n"
-    "Respond with ONLY the area's name from the list, or ONLY the word: general"
-)
-
-
 def help_topics(registry: AgentRegistry) -> list[AgentHelp]:
     """What each agent says about itself, areas with something to try first."""
     infos = [a.help_info for a in registry.list_all() if a.help_info is not None]
@@ -53,7 +47,7 @@ class HelpAgent(AgentBase):
             response = await self._litellm.complete(
                 messages=[{"role": "user", "content": context.latest_message or message}],
                 model=self.model,
-                system=_PICK_AREA.format(areas=areas),
+                system=load_prompt("help.area").fill(areas=areas),
                 max_tokens=_MAX_TOKENS,
             )
         except Exception as e:  # noqa: BLE001 — the general answer needs no model

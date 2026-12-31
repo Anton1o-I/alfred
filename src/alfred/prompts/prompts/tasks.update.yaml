@@ -1,0 +1,25 @@
+id: tasks.update
+description: "Works out which chore to change, and what changes."
+model_compatibility: [local-default]
+versions:
+  - version: "1.0"
+    status: active
+    author: alfred
+    created: "2026-12-31"
+    changelog: Moved out of the code, text unchanged.
+    body: |
+      Extract the chore update the user is requesting.
+
+      Active chores:
+      {existing_block}
+
+      Today is {today_day_of_week}, {today_iso} ({timezone_name}).
+
+      Rules:
+      - target_reference: brief restatement of which chore is changing.
+      - Set new_* fields ONLY for what the user explicitly wants to change. Leave others null.
+      - new_recurrence_type / new_recurrence: only if the user changes the schedule.
+      - new_assignee: one of 'household', 'primary', 'secondary' if the user   reassigns — resolve named people via the mapping below.
+      {name_mapping_block}
+      Email body:
+      {email_body}

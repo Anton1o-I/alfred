@@ -37,6 +37,7 @@ from alfred.agents.calendar.briefing import (
     _render_weekly_events_plain,
     analyze_week,
 )
+from alfred.prompts import load_prompt
 from alfred.routines._common import (
     _calendar_timezone,
     _make_narrative_agent,
@@ -65,29 +66,6 @@ class WeeklyNarrative(BaseModel):
         default_factory=list,
         description="0-3 short bullets on patterns worth noting.",
     )
-
-
-# ── Prompt ────────────────────────────────────────────────────────────────
-
-
-_WEEKLY_PROMPT = (
-    "You are writing a brief, friendly preview of the upcoming week's calendar.\n"
-    "\n"
-    "Week: {start_label} to {end_label}\n"
-    "Timezone: {tz}\n"
-    "\n"
-    "Events by day:\n"
-    "{events_block}\n"
-    "\n"
-    "Analysis (computed):\n"
-    "- Total events: {event_count}\n"
-    "- Total scheduled time: {total_minutes} minutes\n"
-    "- Busiest day: {busiest_day}\n"
-    "- Lightest day: {lightest_day}\n"
-    "\n"
-    "Write a short, friendly week-ahead summary. Keep facts grounded in the data. "
-    "Return a typed WeeklyNarrative."
-)
 
 
 # ── Routine ───────────────────────────────────────────────────────────────
@@ -160,7 +138,7 @@ async def _generate_weekly_narrative(
     agent = _make_narrative_agent(app.litellm_client, WeeklyNarrative, "local-default")
     tz = ZoneInfo(_calendar_timezone(app))
     events_block = _render_weekly_events_plain(by_day, tz)
-    prompt = _WEEKLY_PROMPT.format(
+    prompt = load_prompt("briefing.weekly").fill(
         start_label=start_date.strftime("%A %b %-d"),
         end_label=end_date.strftime("%A %b %-d"),
         tz=tz.key,

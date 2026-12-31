@@ -39,6 +39,7 @@ from alfred.agents.calendar.briefing import (
     _render_events_plain,
     analyze_day,
 )
+from alfred.prompts import load_prompt
 from alfred.routines._common import (
     _FONT_STACK,
     _build_assignee_names,
@@ -97,69 +98,6 @@ class DailyNarrative(BaseModel):
             "notable — do not pad. Never restate what's already in the summary."
         ),
     )
-
-
-# ── Prompt ────────────────────────────────────────────────────────────────
-
-
-_DAILY_PROMPT = (
-    "You are writing a brief, friendly heads-up about tomorrow for one person.\n"
-    "Two sections may appear: calendar events and household chores. Your job is to\n"
-    "(a) decide which section LEADS the email, and (b) write a short narrative.\n"
-    "\n"
-    "Tomorrow: {label}\n"
-    "Timezone: {tz}\n"
-    "\n"
-    "Events ({event_count}):\n"
-    "{events_block}\n"
-    "\n"
-    "Event analysis (computed):\n"
-    "- Total scheduled time: {total_minutes} minutes\n"
-    "- First event starts at: {first_start}\n"
-    "- Last event ends at: {last_end}\n"
-    "- Open blocks (>= 60 min between events): {open_blocks}\n"
-    "- Tight transitions (< 15 min gap): {tight_transitions}\n"
-    "\n"
-    "Chores:\n"
-    "{chores_block}\n"
-    "\n"
-    "How to pick lead_section:\n"
-    "- If there are no events, lead with 'chores'.\n"
-    "- If any chore is overdue, lead with 'chores' (the user needs to act).\n"
-    "- If events are sparse (e.g. 1 short event) and multiple chores are due today\n"
-    "  or tomorrow, lead with 'chores'.\n"
-    "- Otherwise lead with 'events'.\n"
-    "\n"
-    "Tone & content rules:\n"
-    "- Friendly but understated. No forced cheer ('Have a great day!'). No emoji.\n"
-    "- Comment on what IS on the calendar. Do not invent things to worry about\n"
-    "  (no 'remember to eat', no 'don't forget lunch', no filler advice).\n"
-    "- When the day is light, ONE short sentence is enough — e.g. 'Tomorrow looks\n"
-    "  clear, nothing on the calendar.' Do not pad with observations.\n"
-    "- When events exist, name them specifically (title + time) in the summary,\n"
-    "  don't just say 'you have a few meetings'.\n"
-    "- Times use 12-hour with am/pm (lowercase ok).\n"
-    "\n"
-    "Chore status precision — read carefully:\n"
-    "- Items under OVERDUE are overdue. Items under DUE TODAY are NOT overdue;\n"
-    "  they are due today. Items under DUE TOMORROW are not yet due.\n"
-    "- Never call a 'due today' or 'due tomorrow' chore 'overdue'.\n"
-    "\n"
-    "Observations rules — read carefully:\n"
-    "- Observations must add NEW information not already in the Events or\n"
-    "  Chores sections. Do NOT restate or re-list chores or events.\n"
-    "- Valid observations are about the SHAPE of the day: tight transitions\n"
-    "  between specific events, an unusually long open block, the day starting\n"
-    "  unusually early or running unusually late.\n"
-    "- Listing a chore that already appears in the Chores section is NOT a\n"
-    "  valid observation. Do not do it.\n"
-    "- If nothing structurally notable, return an EMPTY observations list.\n"
-    "  An empty list is the correct answer most of the time.\n"
-    "\n"
-    "Never invent events, chores, names, or context not in the data above.\n"
-    "\n"
-    "Return a typed DailyNarrative."
-)
 
 
 # ── Routine ───────────────────────────────────────────────────────────────
@@ -310,7 +248,7 @@ async def _generate_daily_narrative(
     agent = _make_narrative_agent(app.litellm_client, DailyNarrative, "local-default")
     events_block = _render_events_plain(events, tz)
     chores_block = _render_chores_for_prompt(categorized_chores, assignee_names)
-    prompt = _DAILY_PROMPT.format(
+    prompt = load_prompt("briefing.daily").fill(
         label=day.strftime("%A, %B %-d, %Y"),
         tz=tz.key,
         event_count=analysis["event_count"],

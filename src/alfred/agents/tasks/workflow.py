@@ -5,7 +5,7 @@ schemas, prompt strings, deterministic helpers, LLM specialists, reply
 rendering — lives in sibling modules:
 
   schemas.py      typed outputs of LLM specialists
-  prompts.py      prompt templates + format helpers
+  prompt_parts.py text blocks filled into the registry prompts
   formatting.py   pure-code helpers (slug, title normalize, shape match…)
   specialists.py  Specialist class encapsulating local/cloud + token bookkeeping
   outcomes.py     Outcome StrEnum — single source of truth for outcome strings
@@ -32,23 +32,18 @@ from alfred.agents.tasks.formatting import (
     slugify,
 )
 from alfred.agents.tasks.outcomes import Outcome
-from alfred.agents.tasks.prompts import (
-    DEDUP_PROMPT,
-    INTENT_PROMPT,
-    PARSE_PROMPT,
-    TARGET_MATCH_PROMPT,
-    TARGET_PARSE_PROMPT,
-    UPDATE_PARSE_PROMPT,
+from alfred.agents.tasks.prompt_parts import (
     format_existing_block,
     name_mapping_block,
 )
 from alfred.agents.tasks.renderers import render_reply_html, render_reply_plain
 from alfred.agents.tasks.replies import build_payload, resolve_outcome
 from alfred.agents.tasks.specialists import SpecialistRegistry
+from alfred.prompts import load_prompt
 
 if TYPE_CHECKING:
     from alfred.agents.tasks.store import ChoreStore
-    from scaffold.routing.clients import LiteLLMClient
+from scaffold.routing.clients import LiteLLMClient
 
 log = structlog.get_logger()
 tracer = trace.get_tracer("alfred.tasks.workflow")
@@ -208,7 +203,7 @@ def build_tasks_graph(
 
     async def classify_intent(state: TasksState) -> dict[str, Any]:
         """LLM: pick action + complexity for downstream routing."""
-        prompt = INTENT_PROMPT.format(email_body=state["email_body"])
+        prompt = load_prompt("tasks.intent").fill(email_body=state["email_body"])
         invocation = await specialists.intent.invoke(prompt, state)
         if invocation.output is None:
             return {
@@ -244,7 +239,7 @@ def build_tasks_graph(
 
     async def parse_chore_draft(state: TasksState) -> dict[str, Any]:
         """LLM: parse the user's email into a typed ChoreDraft."""
-        prompt = PARSE_PROMPT.format(
+        prompt = load_prompt("tasks.create").fill(
             today_day_of_week=state["today_day_of_week"],
             today_iso=state["today_iso"],
             timezone_name=state["timezone_name"],
@@ -332,7 +327,7 @@ def build_tasks_graph(
             f"{(rec.get('frequency') or '?').lower()}"
             + (f" on {','.join(rec.get('byday') or [])}" if rec.get("byday") else "")
         )
-        prompt = DEDUP_PROMPT.format(
+        prompt = load_prompt("tasks.dedup").fill(
             new_title=new_title,
             new_recurrence=new_rec_desc,
             new_assignee=draft.get("assignee") or "household",
@@ -452,7 +447,7 @@ def build_tasks_graph(
                 "target_reference": {"reference": ""},
                 "outcome": Outcome.TARGET_NOT_FOUND.value,
             }
-        prompt = TARGET_PARSE_PROMPT.format(
+        prompt = load_prompt("tasks.target").fill(
             action=action,
             existing_block=format_existing_block(existing),
             email_body=state["email_body"],
@@ -508,7 +503,7 @@ def build_tasks_graph(
             f"  - id={c['id']}  '{c['title']}'  (assignee={c.get('assignee', '?')})"
             for c in existing
         )
-        prompt = TARGET_MATCH_PROMPT.format(
+        prompt = load_prompt("tasks.match").fill(
             action=action,
             reference=reference or "(no clear reference)",
             email_body=state["email_body"],
@@ -681,7 +676,7 @@ def build_tasks_graph(
         existing = state.get("active_chores") or []
         if not existing:
             return {"outcome": Outcome.TARGET_NOT_FOUND.value}
-        prompt = UPDATE_PARSE_PROMPT.format(
+        prompt = load_prompt("tasks.update").fill(
             existing_block=format_existing_block(existing),
             today_day_of_week=state.get("today_day_of_week", ""),
             today_iso=state.get("today_iso", ""),

@@ -34,7 +34,7 @@ async def _route(content: str, **state: str) -> tuple[dict[str, Any], _StubLLM]:
     registry = AgentRegistry()
     registry.register(_Calendar())
     llm = _StubLLM(content)
-    classify = create_intent_classifier(llm, registry)
+    classify = create_intent_classifier(llm, registry, "Agents:\n{agents}")
     return await classify({"user_message": "any meetings today?", **state}), llm
 
 

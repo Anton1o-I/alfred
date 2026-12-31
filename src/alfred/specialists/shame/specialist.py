@@ -26,7 +26,8 @@ import structlog
 from opentelemetry import trace
 from pydantic import BaseModel, Field
 
-from alfred.specialists.shame.prompts import ROAST_SYSTEM, build_roast_prompt
+from alfred.prompts import load_prompt
+from alfred.specialists.shame.prompts import build_roast_prompt
 
 log = structlog.get_logger()
 _tracer = trace.get_tracer("scaffold.notifications.shame_roast")
@@ -144,7 +145,7 @@ async def generate_roasts(
             resp = await client._client.chat.completions.create(  # noqa: SLF001
                 model=model_name,
                 messages=[
-                    {"role": "system", "content": ROAST_SYSTEM},
+                    {"role": "system", "content": load_prompt("shame.roast").text},
                     {"role": "user", "content": prompt},
                 ],
                 temperature=_ROAST_TEMPERATURE,

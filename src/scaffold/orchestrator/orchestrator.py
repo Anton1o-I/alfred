@@ -30,6 +30,7 @@ class Orchestrator:
         budget_tracker: BudgetTracker,
         audit_logger: AuditLogger,
         notification_service: NotificationService,
+        router_prompt: str,
         intent_classifier_model: str = "local-default",
     ) -> None:
         graph = build_orchestrator_graph(
@@ -39,6 +40,7 @@ class Orchestrator:
             budget_tracker=budget_tracker,
             audit_logger=audit_logger,
             notification_service=notification_service,
+            router_prompt=router_prompt,
             intent_classifier_model=intent_classifier_model,
         )
         self._graph = graph.compile()

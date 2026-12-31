@@ -1,0 +1,21 @@
+id: tasks.target
+description: "Restates which chore a message refers to."
+model_compatibility: [local-default]
+versions:
+  - version: "1.0"
+    status: active
+    author: alfred
+    created: "2026-12-31"
+    changelog: Moved out of the code, text unchanged.
+    body: |
+      Extract which existing chore the user is referring to.
+
+      Action context: {action}  (complete = marking done; delete = removing from tracking; update = changing details).
+
+      Active chores currently being tracked:
+      {existing_block}
+
+      Return a brief restatement of the chore the user references, in their own words (e.g. 'the trash', 'taking out recycling', 'bathrooms'). Leave the reference empty if the user didn't name a specific chore.
+
+      Email body:
+      {email_body}

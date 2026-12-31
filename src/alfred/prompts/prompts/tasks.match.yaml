@@ -1,0 +1,28 @@
+id: tasks.match
+description: "Picks the tracked chore that a message refers to."
+model_compatibility: [local-default]
+versions:
+  - version: "1.0"
+    status: active
+    author: alfred
+    created: "2026-12-31"
+    changelog: Moved out of the code, text unchanged.
+    body: |
+      Decide which active chore the user is referring to.
+
+      Action: {action}
+      User's reference: {reference}
+      Original message:
+      {email_body}
+
+      Candidate chores:
+      {candidates_block}
+
+      Match against the chore title — paraphrases and partial references are fine ('trash' matches 'Take out trash'; 'bathrooms' matches 'Clean bathrooms').
+
+      Confidence rubric:
+      - high: one clear match. Proceed.
+      - medium: likely match worth confirming with the user (e.g. two plausible candidates).
+      - none: no candidate plausibly matches.
+
+      Reasoning should be one short sentence — it gets shown to the user.

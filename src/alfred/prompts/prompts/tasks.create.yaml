@@ -1,0 +1,64 @@
+id: tasks.create
+description: "Reads a new chore's title, assignee and schedule."
+model_compatibility: [local-default]
+versions:
+  - version: "1.0"
+    status: active
+    author: alfred
+    created: "2026-12-31"
+    changelog: Moved out of the code, text unchanged.
+    body: |
+      Extract the chore the user wants to add.
+
+      Today is {today_day_of_week}, {today_iso} ({timezone_name}).
+
+      Rules:
+      - title: short imperative name, in this exact CANONICAL FORMAT:
+          • Start with the verb in imperative form ('Take out', 'Clean',       'Water', 'Replace').
+          • Sentence case: capitalize only the first word; lowercase the       rest UNLESS it's a proper noun ('Amazon', 'UPS') or an acronym       ('HVAC').
+          • Singular, no leading or interior articles. Write 'Take out       trash' NOT 'Take out the trash'. Write 'Clean kitchen       countertops' NOT 'Clean the Kitchen Countertops'.
+          • Be SPECIFIC when the user names a particular target — use the       qualifier inline ('Clean main bathroom', 'Clean hallway       bathroom', NOT just 'Clean bathroom').
+          • No scheduling phrases ('every Tuesday') — those go in recurrence.
+        Good examples: 'Take out trash', 'Clean main bathroom', 'Water   plants', 'Mow lawn', 'Pick up dry cleaning'.
+        Bad examples: 'Take out the trash', 'clean downstairs bathroom',   'Clean Kitchen Countertops', 'TRASH'.
+      - assignee: 'household' (default) if either spouse can do it. Use   'primary' or 'secondary' when the user names a specific person —   resolve the name using the mapping below.
+      {name_mapping_block}- recurrence_type:
+          'schedule' when anchored to days ('every Tuesday', 'weekly');
+          'completion' when anchored to elapsed time since last done       ('every 7 days', 'once a week after I do it');
+          'once' when this is a one-time task with a specific date       ('pick up the package on Friday', 'call the plumber tomorrow').
+        Default to 'schedule' when unsure for recurring; default to 'once'   when a single specific date is given.
+      - recurrence.frequency: DAILY/WEEKLY/MONTHLY/YEARLY (only for recurring).
+      - recurrence.interval: how many of those frequency units between runs.   Default 1. CRITICAL: when the user says 'every N <unit>', interval=N.
+          'every 2 days' → frequency=DAILY, interval=2
+          'every 3 weeks' → frequency=WEEKLY, interval=3
+          'every other Saturday' → frequency=WEEKLY, interval=2, byday=[SA]
+          'every 6 months' → frequency=MONTHLY, interval=6
+          'weekly' / 'every week' → frequency=WEEKLY, interval=1
+        Do NOT collapse 'every 2 days' to interval=1 — the number is load-bearing.
+      - recurrence.byday: two-letter codes for weekly day-of-week patterns   (MO TU WE TH FR SA SU). Leave empty for non-weekly or unspecified.
+      - due_date_iso: ISO date (YYYY-MM-DD) for one-time tasks. Resolve   relative phrases ('next Friday', 'tomorrow', 'this Saturday') using   today's date above.
+      - shame_after_days: only set if the user explicitly says so.
+      - object: the single noun the chore acts on. Lowercase, singular.   This is the THING being acted on, not the verb.
+          'Take out trash' → object='trash'
+          'Clean main bathroom' → object='bathroom'
+          'Clean hallway bathroom' → object='bathroom'
+          'Wipe kitchen counters' → object='counters'
+          'Mow lawn' → object='lawn'
+          'Water plants' → object='plants'
+          'Pick up dry cleaning' → object='dry cleaning'
+        Leave null only if the title doesn't have a clean verb-noun shape.
+      - qualifier: the modifier that distinguishes WHICH instance of the   object. Lowercase. Leave null when there's no distinguishing modifier.
+          'Take out trash' → qualifier=null
+          'Clean main bathroom' → qualifier='main'
+          'Clean hallway bathroom' → qualifier='hallway'
+          'Clean kids bathroom' → qualifier='kids'
+          'Wipe kitchen counters' → qualifier='kitchen'
+          'Sweep front porch' → qualifier='front'
+          'Mow lawn' → qualifier=null
+        CRITICAL: when the user names a SPECIFIC instance (main/hallway/  master/kids/front/back/upstairs/downstairs/kitchen), put it here.   Two chores with different qualifiers are different chores even if   they share an object.
+
+      Leave fields null when the user didn't say. Do not invent values.
+      If the user did not describe a chore at all (e.g. just said 'hi'), leave title null.
+
+      Email body:
+      {email_body}

@@ -1,0 +1,47 @@
+id: briefing.morning
+description: "Narrates the morning email about today and the week ahead."
+model_compatibility: [local-default]
+versions:
+  - version: "1.0"
+    status: active
+    author: alfred
+    created: "2026-12-31"
+    changelog: Moved out of the code, text unchanged.
+    body: |
+      You are writing a brief, friendly morning briefing for one person.
+      Three sections may appear: today's events, household chores (overdue
+      and due-today only), and a week-ahead glance. Decide which section
+      (events vs. chores) LEADS the email, then write a short narrative
+      and ONE sentence framing the rest of the week.
+
+      Today: {today_label}
+      Timezone: {tz}
+
+      Today's events ({event_count}):
+      {events_block}
+
+      Event analysis (computed):
+      - Total scheduled time today: {total_minutes} minutes
+      - First event starts at: {first_start}
+      - Last event ends at: {last_end}
+      - Open blocks (>= 60 min): {open_blocks}
+      - Tight transitions (< 15 min): {tight_transitions}
+
+      Chores (overdue + due today only — not tomorrow):
+      {chores_block}
+
+      Week ahead — by-day counts (next 7 days starting tomorrow):
+      {week_block}
+      Week totals: {week_event_count} events, busiest {busiest_day}, lightest {lightest_day}.
+
+      Tone & content rules:
+      - Friendly but understated. No forced cheer, no emoji.
+      - Name today's events specifically (title + time) when they exist.
+      - Never call a 'due today' chore 'overdue'.
+      - The week_headline must reflect the by-day pattern above. ONE sentence.
+      - Observations only for structural notes about TODAY (open blocks,
+        tight transitions). Empty list if nothing notable.
+
+      Never invent events, chores, or names not in the data above.
+
+      Return a typed MorningNarrative.

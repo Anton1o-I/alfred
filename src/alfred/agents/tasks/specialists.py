@@ -28,7 +28,6 @@ import structlog
 from pydantic import BaseModel
 from pydantic_ai import Agent
 
-from alfred.agents.tasks.prompts import SPECIALIST_SYSTEM_PROMPT
 from alfred.agents.tasks.schemas import (
     ChoreDraft,
     ChoreUpdateDraft,
@@ -37,6 +36,7 @@ from alfred.agents.tasks.schemas import (
     TargetMatch,
     TargetReference,
 )
+from alfred.prompts import load_prompt
 from scaffold.routing.typed_models import chat_model
 
 if TYPE_CHECKING:
@@ -64,7 +64,7 @@ def _build_agent[T: BaseModel](
     return Agent(
         model=model,
         output_type=output_type,
-        system_prompt=SPECIALIST_SYSTEM_PROMPT,
+        system_prompt=load_prompt("shared.typed_output").text,
     )
 
 

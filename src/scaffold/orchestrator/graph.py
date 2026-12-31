@@ -48,6 +48,7 @@ def build_orchestrator_graph(
     budget_tracker: BudgetTracker,
     audit_logger: AuditLogger,
     notification_service: NotificationService,
+    router_prompt: str,
     intent_classifier_model: str = "local-default",
 ) -> StateGraph:
     """Build the LangGraph orchestrator.
@@ -58,7 +59,7 @@ def build_orchestrator_graph(
             -> no: respond with budget error
     """
     # Create node functions with injected dependencies
-    classify = create_intent_classifier(client, registry, intent_classifier_model)
+    classify = create_intent_classifier(client, registry, router_prompt, intent_classifier_model)
     check_budget = create_budget_checker(budget_policy, audit_logger)
     execute = create_agent_executor(registry, budget_tracker, audit_logger)
     notify = create_notifier(notification_service)

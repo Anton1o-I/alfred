@@ -72,6 +72,7 @@ def orchestrator(db: Database) -> Orchestrator:
         budget_tracker=BudgetTracker(db),
         audit_logger=AuditLogger(db),
         notification_service=None,
+        router_prompt="Agents: {agents}",
     )
 
 

@@ -1,0 +1,35 @@
+id: tasks.intent
+description: "Decides what a message wants done with the chore list."
+model_compatibility: [local-default]
+versions:
+  - version: "1.0"
+    status: active
+    author: alfred
+    created: "2026-12-31"
+    changelog: Moved out of the code, text unchanged.
+    body: |
+      Classify the user's email into one of these chore-tracker actions:
+      - create: user wants to add a new recurring chore
+      - complete: user is marking a chore done
+      - list: user wants to see what's pending/overdue/outstanding
+      - delete: user wants to remove a chore from tracking
+      - update: user wants to change an existing chore (assignee, recurrence, etc.)
+      - clarify: the request is unclear or out of scope
+
+      LIST phrasings — any question that asks what's pending, outstanding, overdue, owed, or 'on the list' is action='list'. Examples:
+        • 'what chores do I have' → list
+        • 'list my chores' → list
+        • "what's pending?" → list
+        • "what's outstanding right now?" → list
+        • 'remind me what's outstanding' → list
+        • "what's overdue?" → list
+        • 'show me the chore list' → list
+        • 'what does Alex owe?' → list (scoped to Alex)
+        • "show me Alex's chores" → list (scoped to Alex)
+        • 'what does my spouse have pending' → list (scoped to spouse)
+        • 'what household chores are open' → list (scoped to household)
+
+      When the action is 'list' AND the user scoped it to a person or to 'household', set list_target.reference to that exact phrase. Otherwise leave list_target null. Do NOT set list_target for non-list actions.
+
+      Email body:
+      {email_body}

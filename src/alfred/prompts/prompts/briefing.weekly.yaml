@@ -1,0 +1,25 @@
+id: briefing.weekly
+description: "Narrates the Sunday email about next week."
+model_compatibility: [local-default]
+versions:
+  - version: "1.0"
+    status: active
+    author: alfred
+    created: "2026-12-31"
+    changelog: Moved out of the code, text unchanged.
+    body: |
+      You are writing a brief, friendly preview of the upcoming week's calendar.
+
+      Week: {start_label} to {end_label}
+      Timezone: {tz}
+
+      Events by day:
+      {events_block}
+
+      Analysis (computed):
+      - Total events: {event_count}
+      - Total scheduled time: {total_minutes} minutes
+      - Busiest day: {busiest_day}
+      - Lightest day: {lightest_day}
+
+      Write a short, friendly week-ahead summary. Keep facts grounded in the data. Return a typed WeeklyNarrative.

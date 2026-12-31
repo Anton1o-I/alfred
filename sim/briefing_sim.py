@@ -33,12 +33,13 @@ from alfred.agents.tasks.renderers import (
     render_chores_plain,
 )
 from alfred.agents.tasks.store import Chore, ChoreStatus
+from alfred.prompts import load_prompt
 from alfred.routines._common import (
     _make_narrative_agent,
     _render_chores_for_prompt,
     _render_email,
 )
-from alfred.routines.daily_briefing import _DAILY_PROMPT, DailyNarrative
+from alfred.routines.daily_briefing import DailyNarrative
 from alfred.signature import (
     append_to_body,
     append_to_html,
@@ -230,7 +231,7 @@ async def _render_one(
     categorized = categorize_statuses(scenario.chores)
 
     agent = _make_narrative_agent(litellm_client, DailyNarrative, "local-default")
-    prompt = _DAILY_PROMPT.format(
+    prompt = load_prompt("briefing.daily").fill(
         label=scenario.tomorrow.strftime("%A, %B %-d, %Y"),
         tz=tz.key,
         event_count=analysis["event_count"],

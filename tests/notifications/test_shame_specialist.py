@@ -11,9 +11,9 @@ from typing import Any
 
 import pytest
 
+from alfred.prompts import load_prompt
 from alfred.specialists.shame.prompts import (
     ROAST_FEW_SHOT,
-    ROAST_SYSTEM,
     build_roast_prompt,
 )
 from alfred.specialists.shame.specialist import (
@@ -54,9 +54,9 @@ def test_build_roast_prompt_includes_system_voice_anchors() -> None:
 
 def test_system_prompt_calls_out_voice_rules() -> None:
     # Smoke check the system prompt's key constraints survive edits.
-    assert "ONE line" in ROAST_SYSTEM
-    assert "80 characters" in ROAST_SYSTEM
-    assert "JSON" in ROAST_SYSTEM
+    assert "ONE line" in load_prompt("shame.roast").text
+    assert "80 characters" in load_prompt("shame.roast").text
+    assert "JSON" in load_prompt("shame.roast").text
 
 
 def test_few_shot_covers_all_three_tiers() -> None:

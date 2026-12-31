@@ -12,6 +12,7 @@ from zoneinfo import ZoneInfo
 
 import structlog
 
+from alfred.prompts import load_prompt
 from alfred.topics.store import TopicStore
 from scaffold.agents.registry import AgentRegistry
 from scaffold.audit.logger import AuditLogger
@@ -134,6 +135,7 @@ async def create_app(
         budget_tracker=budget_tracker,
         audit_logger=audit_logger,
         notification_service=notification_service,
+        router_prompt=load_prompt("router.agent").text,
         intent_classifier_model=settings.orchestrator.intent_classifier_model,
     )
 

@@ -1,0 +1,16 @@
+id: help.area
+description: "Decides which area a 'what can you do?' question is about."
+model_compatibility: [local-default]
+versions:
+  - version: "1.0"
+    status: active
+    author: alfred
+    created: "2026-12-31"
+    changelog: Moved out of the code, text unchanged.
+    body: |
+      Someone asked an assistant what it can do. Decide whether they asked about one area or about the assistant in general.
+
+      Areas:
+      {areas}
+
+      Respond with ONLY the area's name from the list, or ONLY the word: general
