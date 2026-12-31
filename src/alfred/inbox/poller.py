@@ -271,6 +271,8 @@ async def _dispatch(
 
     request = AgentRequest(
         user_message=enriched_body,
+        latest_message=turns[0].body,
+        conversation_id=f"email:{sender}",
         source=RequestSource.EMAIL,
         user_id=None,
     )

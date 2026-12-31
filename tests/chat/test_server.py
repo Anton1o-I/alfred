@@ -8,6 +8,7 @@ against a stub App that only carries what create_chat_app touches
 from __future__ import annotations
 
 import base64
+import json
 from dataclasses import dataclass, field
 
 import pytest
@@ -26,7 +27,7 @@ class _StubOrchestrator:
 
     received: list[AgentRequest] = field(default_factory=list)
 
-    async def handle(self, request: AgentRequest) -> AgentResponse:
+    async def handle(self, request: AgentRequest, on_progress=None) -> AgentResponse:
         self.received.append(request)
         return AgentResponse(
             request_id=request.request_id,
@@ -105,6 +106,7 @@ def test_chat_round_trip_uses_chat_source(
     assert r.json()["reply"] == "echo: add a chore to walk the dog"
     assert orchestrator.received[-1].source == RequestSource.CHAT
     assert orchestrator.received[-1].conversation_id == "s1"
+    assert orchestrator.received[-1].latest_message == "add a chore to walk the dog"
 
 
 def test_second_message_in_same_session_includes_prior_turns(
@@ -141,3 +143,44 @@ def test_different_session_id_has_no_prior_context(
     )
     second_prompt = orchestrator.received[-1].user_message
     assert second_prompt == "Tuesday at 3pm"  # no history folded in — different session
+
+
+def test_non_ascii_credentials_are_rejected_not_a_500(client: TestClient) -> None:
+    assert client.get("/", headers=_basic_auth_header("ant", "señor")).status_code == 401
+
+
+def test_oversized_message_rejected(client: TestClient) -> None:
+    r = client.post(
+        "/api/chat",
+        headers=_basic_auth_header("ant", "s3cret"),
+        json={"session_id": "s1", "message": "x" * 8_001},
+    )
+    assert r.status_code == 422
+
+
+def test_stream_requires_auth(client: TestClient) -> None:
+    r = client.post("/api/chat/stream", json={"session_id": "s1", "message": "hi"})
+    assert r.status_code == 401
+
+
+def test_stream_empty_message_rejected(client: TestClient) -> None:
+    r = client.post(
+        "/api/chat/stream",
+        headers=_basic_auth_header("ant", "s3cret"),
+        json={"session_id": "s1", "message": "  "},
+    )
+    assert r.status_code == 400
+
+
+def test_stream_sends_reply_as_sse(client: TestClient) -> None:
+    r = client.post(
+        "/api/chat/stream",
+        headers=_basic_auth_header("ant", "s3cret"),
+        json={"session_id": "s1", "message": "line one\n\nline two"},
+    )
+    assert r.headers["content-type"].startswith("text/event-stream")
+    # The blank line in the reply must not split the SSE frame.
+    frames = r.text.strip().split("\n\n")
+    assert len(frames) == 1
+    event = json.loads(frames[0].removeprefix("data: "))
+    assert event == {"type": "reply", "text": "echo: line one\n\nline two"}

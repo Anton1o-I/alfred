@@ -35,6 +35,8 @@ class AgentContext:
     user_id: str | None = None
     request_id: str = ""
     source: str = "cli"
+    latest_message: str = ""  # newest message without earlier turns; "" if not supplied
+    conversation_id: str = ""
     metadata: dict[str, Any] = field(default_factory=dict)
 
 

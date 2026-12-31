@@ -1,0 +1,112 @@
+# Meals-agent conversations. Real local model, in-memory database.
+
+- name: meals_vague_recipe_to_saved
+  kind: meals
+  turns:
+    - say: >-
+        save this: chicken tacos - couple pounds of chicken thighs, a good glug of olive oil,
+        some cumin, handful of cilantro, juice of a lime or two, 8 tortillas. season chicken,
+        sear till done, chop, serve
+      outcome: drafted
+      contains: ["2 lb chicken thigh", "2 tbsp olive oil", 'a good glug', "sear till done"]
+    - say: "it serves 4, and a glug is more like 1 tbsp"
+      outcome: drafted
+      contains: ["serves 4", "1 tbsp olive oil", 'read a "glug" as 1 tbsp']
+    - say: "looks good, save it"
+      outcome: done
+      contains: ["saved chicken tacos"]
+    - say: "how much do I need for a party of 12?"
+      outcome: done
+      contains: ["6 lb chicken thigh", "0.50 lb each"]
+
+- name: meals_learned_glug_is_reused
+  kind: meals
+  turns:
+    - say: "new recipe: lemon rice, a glug of oil, 1 cup rice, 1 lemon. boil the rice, stir in the rest"
+      contains: ["2 tbsp oil"]
+    - say: "make the oil 1 tbsp"
+      contains: ["1 tbsp oil"]
+    - say: "save"
+    - say: "another recipe: garlic toast. glug of oil, 4 slices bread, 1 clove garlic. rub and toast"
+      contains: ["1 tbsp oil"]
+
+- name: meals_answering_servings_with_a_number
+  kind: meals
+  turns:
+    - say: "save my chili: 1.5 lbs ground beef, 2 cans beans, 1 onion. brown the beef, simmer an hour"
+      contains: ["How many does it serve?"]
+    - say: "6"
+      outcome: drafted
+      contains: ["serves 6"]
+
+- name: meals_shopping_list
+  kind: meals
+  turns:
+    - say: "add milk and two dozen eggs to the list"
+      contains: ["milk", "egg"]
+    - say: "we're out of paper towels"
+      contains: ["added", "paper towel"]
+    - say: "what do we need?"
+      contains: ["milk", "24 egg", "paper towel"]
+    - say: "got the milk"
+      contains: ["checked off milk"]
+    - say: "what's left?"
+      excludes: ["milk"]
+      contains: ["egg"]
+
+- name: meals_recipe_to_list_scales_for_home
+  kind: meals
+  turns:
+    - say: "save this recipe: beef stew. 3 lbs beef chuck, 6 carrots, 2 cups broth, salt. brown it, simmer 2 hours. serves 6"
+    - say: "save"
+    - say: "there are 4 of us at home"
+      contains: ["usually 4 people"]
+    - say: "add the beef stew to the shopping list"
+      contains: ["for 4", "0.33 lb each"]
+    - say: "show the shopping list"
+      contains: ["1.3 lb beef chuck", "carrot"]
+
+- name: meals_allergy_flags_recipe
+  kind: meals
+  turns:
+    - say: "I'm allergic to walnuts"
+      contains: ["allergic to walnut", "labels"]
+    - say: "Sam hates olives"
+      contains: ["Sam", "dislikes olive"]
+    - say: "save this: brownies. 1 cup walnuts, 2 cups sugar, 4 eggs. mix, bake 30 min"
+      contains: ["please check", "allergic to walnut"]
+
+- name: meals_favorites_and_search
+  kind: meals
+  turns:
+    - say: "save this: pancakes. 2 cups flour, 2 eggs, 1 cup milk. mix and fry. serves 4"
+    - say: "yes"
+      contains: ["saved"]
+    - say: "we loved the pancakes"
+      contains: ["pancakes as a favorite"]
+    - say: "what are our favorites?"
+      contains: ["pancakes"]
+    - say: "what can I make with eggs?"
+      contains: ["pancakes"]
+    - say: "delete the pancakes"
+      contains: ["removed pancakes"]
+
+- name: meals_serving_rule_change
+  kind: meals
+  turns:
+    - say: "for parties I want at least 0.6 lbs of protein per person"
+      contains: ["party: at least 0.6 lb"]
+    - say: "what serving sizes do you have?"
+      contains: ["0.6 lb", "0.33 lb"]
+
+- name: meals_discard_and_out_of_scope
+  kind: meals
+  turns:
+    - say: "save this: toast. 2 slices bread, butter. toast it, spread the butter"
+      outcome: drafted
+    - say: "never mind, don't save that"
+      contains: ["didn't save"]
+    - say: "plan dinners for next week"
+      outcome: not_available
+    - say: "send the toast recipe to my sister"
+      outcome: not_available

@@ -1,0 +1,27 @@
+id: meals.outline
+description: Splits a recipe written any way into title, ingredient phrases and steps, in the cook's own words.
+model_compatibility: [local-default]
+versions:
+  - version: "1.0"
+    status: active
+    author: alfred
+    created: "2026-12-30"
+    changelog: Initial version.
+    body: |
+      You split a home cook's recipe into parts. The text may be a tidy recipe
+      or one casual sentence.
+
+      Copy the cook's words exactly. Never fix, convert, translate or add
+      anything.
+
+      - title: the dish's name. If none is given, use a short plain name for it.
+      - servings: the number it says it serves. Null if it doesn't say.
+      - minutes: total minutes it says it takes. Null if it doesn't say.
+      - ingredients: one entry per ingredient, copied with its amount and any
+        note, such as "a good glug of olive oil". When one line or phrase
+        holds several ingredients, make an entry for each.
+      - steps: every instruction, copied in order, one action or sentence per
+        entry. Casual instructions count: "season, sear till done, chop" is
+        steps. Empty only if the text has no instructions at all.
+
+      Leave out words addressed to the assistant, such as "save this recipe".

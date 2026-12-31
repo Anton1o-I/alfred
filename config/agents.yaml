@@ -23,14 +23,14 @@ curator:
   max_retries: 2
 
 meals:
-  description: "Meal planning, recipe suggestions, and grocery list management"
-  enabled: false
+  description: "Recipes, food preferences, serving sizes and the shopping list"
+  enabled: true
   allowed_tools:
-    - recipe_search
-    - grocery_list_read
-    - grocery_list_write
-    - notify
-  model_preference: "auto"
+    - recipes_read
+    - recipes_write
+    - shopping_list_read
+    - shopping_list_write
+  model_preference: "local"
   timeout_seconds: 60
   max_retries: 3
 

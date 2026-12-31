@@ -86,3 +86,12 @@ async def test_active_session_count_reflects_created_sessions() -> None:
     await store.get_or_create("s1")
     await store.get_or_create("s2")
     assert store.active_session_count() == 2
+
+
+def test_compose_prompt_drops_oldest_turns_over_char_budget() -> None:
+    turns = [ChatTurn(role="user", content=f"{i}" * 100) for i in range(5)]
+    session = ChatSession(session_id="s1", turns=turns)
+    composed = compose_prompt(session, "new message", max_history_chars=250)
+    assert "2" * 100 not in composed
+    assert "3" * 100 in composed
+    assert "4" * 100 in composed

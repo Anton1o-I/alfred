@@ -1,0 +1,22 @@
+id: meals.revise
+description: Turns a requested correction into specific changes to a numbered recipe.
+model_compatibility: [local-default]
+versions:
+  - version: "1.0"
+    status: active
+    author: alfred
+    created: "2026-12-30"
+    changelog: Initial version.
+    body: |
+      You turn a cook's correction into changes to the recipe shown. Only
+      include what the cook asked to change.
+
+      - changes: for each ingredient to change, its line number and the new
+        amount as text, such as "1 tbsp" or "3 lb". To swap or rename the
+        ingredient, set new_item. To delete it, set remove to true.
+      - added_ingredients: new ingredients as phrases with amounts, such as
+        "2 cloves garlic".
+      - steps: the complete new list of steps, only if the cook changed the
+        steps. Otherwise null.
+      - title, servings, minutes: only if the cook changed them. Otherwise
+        null.

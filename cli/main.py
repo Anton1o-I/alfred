@@ -73,6 +73,28 @@ def chat_serve(host: str, port: int) -> None:
     asyncio.run(_run_chat_serve(host, port))
 
 
+@main.command(name="meals-mcp")
+@click.option(
+    "--config-dir",
+    type=click.Path(exists=True, file_okay=False, path_type=Path),
+    default=Path(__file__).resolve().parent.parent / "config",
+    help="Config folder. The database is found relative to its parent.",
+)
+def meals_mcp(config_dir: Path) -> None:
+    """Serve the recipe and shopping list tools over MCP (stdio), for other AI apps."""
+    import logging
+    import sys
+
+    import structlog
+
+    from alfred.agents.meals.mcp_server import run_stdio
+
+    # stdout carries the protocol, so every log line has to go to stderr.
+    logging.basicConfig(stream=sys.stderr, level=logging.WARNING)
+    structlog.configure(logger_factory=structlog.PrintLoggerFactory(file=sys.stderr))
+    asyncio.run(run_stdio(config_dir.resolve()))
+
+
 @main.command(name="run-routine")
 @click.argument("name")
 @click.option(
@@ -306,10 +328,10 @@ def list_calendars() -> None:
 # ── Implementation ───────────────────────────────────────────
 
 
-async def _get_app():
+async def _get_app(capture_trace_content: bool = True):
     from alfred.app import create_app
 
-    return await create_app()
+    return await create_app(capture_trace_content=capture_trace_content)
 
 
 async def _chat_loop() -> None:
@@ -438,7 +460,9 @@ async def _run_chat_serve(host: str, port: int) -> None:
         )
         raise SystemExit(1)
 
-    app = await _get_app()
+    # Chat promises that nothing said outlives the session, so its traces
+    # carry timings and token counts but no prompts or replies.
+    app = await _get_app(capture_trace_content=False)
     fastapi_app = create_chat_app(app, username=username, password=password)
     config = uvicorn.Config(
         fastapi_app,

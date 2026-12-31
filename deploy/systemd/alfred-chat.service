@@ -13,7 +13,7 @@ Group=ant
 WorkingDirectory=/home/ant/dev/home-agent
 EnvironmentFile=/home/ant/dev/home-agent/.env
 # Loopback only — unlike alfred-server, nothing containerized needs to
-# reach this one. Remote/mobile access is a `tailscale serve https / 8766`
+# reach this one. Remote/mobile access is a `tailscale serve --bg 8766`
 # concern, not a bind-address one. Do not change --host here; widen via
 # Tailscale, not by binding 0.0.0.0.
 ExecStart=/home/ant/.local/bin/uv run alfred chat-serve --host 127.0.0.1 --port 8766

@@ -12,7 +12,7 @@ from scaffold.agents.registry import AgentRegistry
 from scaffold.audit.logger import AuditLogger
 from scaffold.budget.policies import BudgetPolicy
 from scaffold.budget.tracker import BudgetTracker
-from scaffold.core.constants import AuditEventType
+from scaffold.core.constants import AuditEventType, loggable_message
 from scaffold.notifications.service import NotificationService
 from scaffold.orchestrator.state import OrchestratorState
 from scaffold.routing.clients import LiteLLMClient
@@ -169,21 +169,13 @@ def create_agent_executor(
                 "agent_response": f"Sorry, I don't have an agent named '{target}' available.",
             }
 
-        # Email bodies are PII and routinely contain quoted thread content
-        # from third parties; don't persist any of that to the audit log.
-        # CLI/webhook messages are user-authored and lower risk — keep a
-        # short slice for traceability.
         source = state.get("source", "")
-        if source == "email":
-            audit_message = "[redacted: source=email]"
-        else:
-            audit_message = state["user_message"][:80]
         await audit.log_event(
             event_type=AuditEventType.AGENT_DISPATCH,
             request_id=request_id,
             agent_name=target,
             source=source,
-            details={"user_message": audit_message},
+            details={"user_message": loggable_message(source, state["user_message"])},
         )
 
         start = time.monotonic()
@@ -192,6 +184,8 @@ def create_agent_executor(
                 user_id=state.get("user_id"),
                 request_id=request_id,
                 source=state.get("source", "cli"),
+                latest_message=state.get("latest_message", ""),
+                conversation_id=state.get("conversation_id", ""),
             )
             result = await agent.run(state["user_message"], context)
 

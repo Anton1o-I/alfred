@@ -17,6 +17,7 @@ dependencies = [
     "langchain-core>=0.3",
     "langchain-openai>=0.3",
     "pydantic-ai>=0.2",
+    "fastmcp>=3.2,<4",
     # Observability
     "arize-phoenix-otel>=0.8",
     "openinference-instrumentation-langchain>=0.1",

@@ -28,7 +28,10 @@ import structlog
 import yaml
 
 from alfred.agents.calendar.agent import CalendarAgent, CalendarConfig
+from alfred.agents.meals.agent import MealsAgent
+from alfred.agents.meals.household import MealsConfig
 from alfred.agents.tasks.agent import TasksAgent
+from alfred.chat.session import ChatSession, ChatTurn, compose_prompt
 from scaffold.agents.base import AgentContext
 from scaffold.routing.clients import LiteLLMClient
 from scaffold.storage.database import Database
@@ -44,11 +47,13 @@ class Scenario:
     name: str
     email: str
     today: str  # ISO date like "2026-05-17"
-    kind: str = "calendar"  # "calendar" | "tasks"
+    kind: str = "calendar"  # "calendar" | "tasks" | "meals"
     initial_calendar: list[dict[str, Any]] = field(default_factory=list)
     initial_chores: list[dict[str, Any]] = field(default_factory=list)
     initial_completions: list[dict[str, Any]] = field(default_factory=list)
     expect: dict[str, Any] = field(default_factory=dict)
+    # Meals scenarios are conversations: each turn is {say, outcome?, contains?, excludes?}.
+    turns: list[dict[str, Any]] = field(default_factory=list)
 
 
 @dataclass
@@ -78,12 +83,13 @@ def load_scenarios(path: Path) -> list[Scenario]:
             scenarios.append(
                 Scenario(
                     name=entry["name"],
-                    email=entry["email"],
-                    today=entry["today"],
+                    email=entry.get("email", ""),
+                    today=entry.get("today", "2026-01-01"),
                     kind=entry.get("kind", "calendar"),
                     initial_calendar=entry.get("initial_calendar") or [],
                     initial_chores=entry.get("initial_chores") or [],
                     initial_completions=entry.get("initial_completions") or [],
+                    turns=entry.get("turns") or [],
                     expect=entry.get("expect") or {},
                 )
             )
@@ -127,6 +133,10 @@ async def run_scenarios(
                 )
                 result = await agent.run(sc.email, ctx)
                 failures = await _check_task_expectations(sc, result, db)
+            elif sc.kind == "meals":
+                db = await _make_in_memory_db(sc)
+                meals = MealsAgent(db, litellm_client, MealsConfig.load(Path("config")))
+                result, failures = await _run_meals_conversation(sc, meals)
             else:
                 client = InMemoryCalendarClient(
                     calendar_name="Alfred", timezone=timezone
@@ -186,6 +196,30 @@ async def run_scenarios(
         if db is not None:
             await db.close()
     return results
+
+
+async def _run_meals_conversation(sc: Scenario, agent: MealsAgent) -> tuple[Any, list[str]]:
+    """Play the turns through the same prompt composition the chat page uses."""
+    session = ChatSession(session_id=sc.name)
+    failures: list[str] = []
+    result: Any = None
+    for number, turn in enumerate(sc.turns, start=1):
+        say = turn["say"].strip()
+        context = AgentContext(
+            source="simulation", latest_message=say, conversation_id=session.session_id
+        )
+        result = await agent.run(compose_prompt(session, say), context)
+        session.turns += [ChatTurn("user", say), ChatTurn("assistant", result.message)]
+        reply = result.message.lower()
+        outcome = result.data["outcome"]
+        problems = [f"missing {t!r}" for t in turn.get("contains", []) if t.lower() not in reply]
+        problems += [f"has {t!r}" for t in turn.get("excludes", []) if t.lower() in reply]
+        if turn.get("outcome", outcome) != outcome:
+            problems.append(f"outcome {outcome}, wanted {turn['outcome']}")
+        if problems:
+            what = f"turn {number} ({say[:40]!r}): {'; '.join(problems)}"
+            failures.append(f"{what}\n{result.message}")
+    return result, failures
 
 
 async def _make_in_memory_db(sc: Scenario) -> Database:

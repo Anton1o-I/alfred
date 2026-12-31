@@ -9,6 +9,7 @@ API exposes once this is reachable over Tailscale, for no benefit.
 Routes:
   GET  /            — the chat page (inline HTML/JS, no build step)
   POST /api/chat    — {session_id, message} -> {reply}
+  POST /api/chat/stream — same body -> SSE: progress events, then reply or error
   GET  /healthz     — liveness, no auth
 
 Network exposure is out of this module's hands by design — it binds to
@@ -20,31 +21,35 @@ serve` concern, not an application one.
 from __future__ import annotations
 
 import secrets
+from collections.abc import AsyncIterator
 from typing import TYPE_CHECKING
 
-import structlog
 from fastapi import Depends, FastAPI, HTTPException, status
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, StreamingResponse
 from fastapi.security import HTTPBasic, HTTPBasicCredentials
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
-from alfred.chat.session import SessionStore, compose_prompt
-from scaffold.core.constants import RequestSource
-from scaffold.core.models import AgentRequest
+from alfred.chat.session import SessionStore
+from alfred.chat.turns import TurnRunner
 
 if TYPE_CHECKING:
     from alfred.app import App
 
-log = structlog.get_logger()
-
 
 class ChatRequestBody(BaseModel):
-    session_id: str
-    message: str
+    session_id: str = Field(min_length=1, max_length=64)
+    message: str = Field(max_length=8_000)
 
 
 class ChatReplyBody(BaseModel):
     reply: str
+
+
+def _clean_message(body: ChatRequestBody) -> str:
+    message = body.message.strip()
+    if not message:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="empty message")
+    return message
 
 
 def create_chat_app(app: App, username: str, password: str) -> FastAPI:
@@ -57,6 +62,7 @@ def create_chat_app(app: App, username: str, password: str) -> FastAPI:
 
     security = HTTPBasic()
     store = SessionStore()
+    turns = TurnRunner(app, store)
 
     def _require_auth(
         credentials: HTTPBasicCredentials = Depends(security),  # noqa: B008 — idiomatic FastAPI
@@ -64,8 +70,8 @@ def create_chat_app(app: App, username: str, password: str) -> FastAPI:
         # secrets.compare_digest — a plain == leaks timing information
         # proportional to how many leading characters matched, which is
         # exactly the kind of oracle you don't want on a login check.
-        valid_user = secrets.compare_digest(credentials.username, username)
-        valid_pass = secrets.compare_digest(credentials.password, password)
+        valid_user = secrets.compare_digest(credentials.username.encode(), username.encode())
+        valid_pass = secrets.compare_digest(credentials.password.encode(), password.encode())
         if not (valid_user and valid_pass):
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
@@ -92,27 +98,24 @@ def create_chat_app(app: App, username: str, password: str) -> FastAPI:
         body: ChatRequestBody,
         _: None = Depends(_require_auth),
     ) -> ChatReplyBody:
-        message = body.message.strip()
-        if not message:
-            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="empty message")
+        return ChatReplyBody(reply=await turns.run(body.session_id, _clean_message(body)))
 
-        session = await store.get_or_create(body.session_id)
-        prompt = compose_prompt(session, message)
+    @fastapi_app.post("/api/chat/stream")
+    async def chat_stream(
+        body: ChatRequestBody,
+        _: None = Depends(_require_auth),
+    ) -> StreamingResponse:
+        message = _clean_message(body)
 
-        request = AgentRequest(
-            user_message=prompt,
-            source=RequestSource.CHAT,
-            conversation_id=body.session_id,
+        async def events() -> AsyncIterator[str]:
+            async for event in turns.stream(body.session_id, message):
+                yield f"data: {event.model_dump_json()}\n\n"
+
+        return StreamingResponse(
+            events(),
+            media_type="text/event-stream",
+            headers={"Cache-Control": "no-store"},
         )
-        log.info("chat_message_received", session_id=body.session_id[:8])
-        response = await app.orchestrator.handle(request)
-
-        # Append the raw exchange, not the composed prompt — composition
-        # happens fresh at call time from the stored raw turns.
-        await store.append(body.session_id, "user", message)
-        await store.append(body.session_id, "assistant", response.message)
-
-        return ChatReplyBody(reply=response.message)
 
     return fastapi_app
 
@@ -180,7 +183,7 @@ _CHAT_PAGE = """<!doctype html>
   .row.user { align-self: flex-end; align-items: flex-end; }
   .row.alfred { align-self: flex-start; align-items: flex-start; }
   .bubble { padding: 11px 15px; font-size: 0.97rem; line-height: 1.48; text-wrap: pretty;
-    white-space: pre-wrap; }
+    white-space: pre-wrap; overflow-wrap: anywhere; }
   .row.user .bubble { background: var(--sage-tint); color: var(--sage-text);
     border-radius: 10px 10px 2px 10px; }
   .row.alfred .bubble { background: var(--cream-raised); border: 1px solid var(--border);
@@ -188,7 +191,8 @@ _CHAT_PAGE = """<!doctype html>
   .meta { font-family: "IBM Plex Mono", ui-monospace, monospace; font-size: 0.68rem;
     letter-spacing: 0.02em; color: var(--ink-muted); padding: 0 4px; }
 
-  .thinking { display: inline-flex; align-items: center; gap: 4px; padding: 2px 4px; }
+  .thinking { display: inline-flex; align-items: center; gap: 4px; }
+  .bubble.thinking { padding: 14px 15px; }
   .thinking span { width: 5px; height: 5px; border-radius: 50%; background: var(--copper);
     opacity: 0.35; animation: pulse 1.1s infinite ease-in-out; }
   .thinking span:nth-child(2) { animation-delay: 0.15s; }
@@ -208,7 +212,8 @@ _CHAT_PAGE = """<!doctype html>
   form { display: flex; gap: 10px; align-items: flex-end; }
   textarea { flex: 1; resize: none; border: 1px solid var(--border); border-radius: 8px;
     background: var(--cream-raised); color: var(--ink); font-family: "Karla", system-ui, sans-serif;
-    font-size: 0.95rem; padding: 10px 13px; line-height: 1.4; max-height: 120px; }
+    font-size: 0.95rem; padding: 10px 13px; line-height: 1.4; max-height: 120px;
+    field-sizing: content; }
   textarea:focus { outline: 2px solid var(--focus-ring); outline-offset: 1px; }
   button[type="submit"] { width: 42px; height: 42px; border-radius: 50%; border: none;
     background: var(--copper); color: var(--cream-raised); font-size: 1.1rem; cursor: pointer;
@@ -227,11 +232,11 @@ _CHAT_PAGE = """<!doctype html>
     <div class="wordmark"><h1>Alfred</h1><span class="tag">household</span></div>
     <div class="status"><span class="dot"></span> online</div>
   </header>
-  <main id="thread"></main>
+  <main id="thread" aria-live="polite"></main>
   <footer>
     <form id="composer">
       <textarea id="input" rows="1"
-        placeholder="Add a chore, move a meeting, ask what's today…"></textarea>
+        placeholder="Ask, add or save something…"></textarea>
       <button type="submit" aria-label="Send">&rarr;</button>
     </form>
     <p class="hint">This session only — closing the tab clears it.</p>
@@ -272,8 +277,11 @@ _CHAT_PAGE = """<!doctype html>
     bubble.innerHTML = '<span></span><span></span><span></span>';
     row.appendChild(bubble);
     thread.appendChild(row);
+    const status = document.createElement('div');
+    status.className = 'meta';
+    row.appendChild(status);
     thread.scrollTop = thread.scrollHeight;
-    return { row, bubble };
+    return { row, bubble, status };
   }
 
   function revealInto(bubble, fullText, onDone) {
@@ -281,13 +289,14 @@ _CHAT_PAGE = """<!doctype html>
     bubble.innerHTML = '<span class="typed"></span><span class="cursor"></span>';
     const typed = bubble.querySelector('.typed');
     let i = 0;
+    // Long replies take bigger steps, so the reveal stays around a second.
+    const chunk = Math.max(1, Math.ceil(fullText.length / 70));
     const step = () => {
       if (i >= fullText.length) {
         bubble.querySelector('.cursor')?.remove();
         onDone?.();
         return;
       }
-      const chunk = Math.random() < 0.3 ? 2 : 1;
       typed.textContent += fullText.slice(i, i + chunk);
       i += chunk;
       thread.scrollTop = thread.scrollHeight;
@@ -296,32 +305,65 @@ _CHAT_PAGE = """<!doctype html>
     step();
   }
 
+  // Yields the JSON payload of each server-sent event in a fetch response.
+  async function* readEvents(resp) {
+    const reader = resp.body.pipeThrough(new TextDecoderStream()).getReader();
+    let buffer = '';
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) return;
+      buffer += value;
+      const frames = buffer.split('\\n\\n');
+      buffer = frames.pop();
+      for (const frame of frames) yield JSON.parse(frame.slice('data: '.length));
+    }
+  }
+
+  let busy = false;
+
+  function showError(row, bubble, status, text) {
+    row.classList.add('error');
+    bubble.classList.remove('thinking');
+    bubble.textContent = text;
+    status.textContent = 'alfred · ' + timeNow();
+  }
+
   async function sendMessage(text) {
     addRow('user', text);
-    const { bubble } = addThinking();
+    const { row, bubble, status } = addThinking();
+    busy = true;
     sendBtn.disabled = true;
+    let finished = false;
     try {
-      const resp = await fetch('/api/chat', {
+      const resp = await fetch('/api/chat/stream', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ session_id: sessionId, message: text }),
       });
-      if (!resp.ok) {
-        const detail = await resp.text();
-        throw new Error('HTTP ' + resp.status + ': ' + detail);
+      if (!resp.ok) throw new Error('HTTP ' + resp.status);
+      for await (const event of readEvents(resp)) {
+        if (event.type === 'progress') {
+          status.textContent = event.text;
+        } else if (event.type === 'reply') {
+          finished = true;
+          status.textContent = '';
+          revealInto(bubble, event.text, () => {
+            status.textContent = 'alfred · ' + timeNow();
+          });
+        } else {
+          finished = true;
+          showError(row, bubble, status, event.text);
+        }
       }
-      const data = await resp.json();
-      revealInto(bubble, data.reply, () => {
-        const meta = document.createElement('div');
-        meta.className = 'meta';
-        meta.textContent = 'alfred · ' + timeNow();
-        bubble.parentElement.appendChild(meta);
-      });
+      if (!finished) throw new Error('connection closed');
     } catch (err) {
-      bubble.parentElement.classList.add('error');
-      bubble.classList.remove('thinking');
-      bubble.textContent = "Couldn't reach Alfred — " + err.message;
+      if (!finished) {
+        showError(row, bubble, status,
+          'Lost the connection to Alfred (' + err.message + '). ' +
+          'Your request may still have gone through, so check before sending it again.');
+      }
     } finally {
+      busy = false;
       sendBtn.disabled = false;
     }
   }
@@ -329,7 +371,7 @@ _CHAT_PAGE = """<!doctype html>
   form.addEventListener('submit', (e) => {
     e.preventDefault();
     const text = input.value.trim();
-    if (!text) return;
+    if (!text || busy) return;
     input.value = '';
     sendMessage(text);
   });

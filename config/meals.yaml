@@ -1,0 +1,23 @@
+# Starting points for the meals agent. Anything the household changes in chat
+# is saved in the database and wins over this file.
+
+# Protein is raw weight, as bought. `is_minimum: true` means never go below
+# this, and never below what the plain headcount calls for either.
+serving_rules:
+  - occasion: home
+    protein_lb_per_person: 0.33
+    is_minimum: false
+  - occasion: party
+    protein_lb_per_person: 0.5
+    is_minimum: true
+
+# Usually in the kitchen already. Listed separately on the shopping list.
+pantry_staples:
+  - salt
+  - pepper
+  - black pepper
+  - olive oil
+  - vegetable oil
+  - oil
+  - flour
+  - sugar

@@ -50,7 +50,9 @@ class App:
         log.info("app_shutdown")
 
 
-async def create_app(config_dir: Path = Path("config")) -> App:
+async def create_app(
+    config_dir: Path = Path("config"), capture_trace_content: bool = True
+) -> App:
     """Bootstrap the application: load config, initialize all services, wire together.
 
     Sequence:
@@ -69,7 +71,7 @@ async def create_app(config_dir: Path = Path("config")) -> App:
     # 2. Observability (best-effort, non-blocking)
     from alfred.observability import init_observability
 
-    init_observability()
+    init_observability(capture_content=capture_trace_content)
 
     # 3. Database
     db = Database(settings.database_path)
@@ -358,3 +360,17 @@ def _register_agents(
             registry.register(agent, tasks_config)
         except Exception as e:
             log.warning("tasks_agent_init_failed", error=str(e))
+
+    # Meals agent (recipes, food preferences, shopping list)
+    meals_config = settings.agents.get("meals")
+    if meals_config and meals_config.enabled:
+        try:
+            from alfred.agents.meals.agent import MealsAgent
+            from alfred.agents.meals.household import MealsConfig
+
+            agent = MealsAgent(
+                db=db, litellm_client=litellm_client, config=MealsConfig.load(config_dir)
+            )
+            registry.register(agent, meals_config)
+        except Exception as e:
+            log.warning("meals_agent_init_failed", error=str(e))

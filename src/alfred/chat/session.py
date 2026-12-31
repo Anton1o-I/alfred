@@ -31,6 +31,7 @@ class ChatSession:
     session_id: str
     turns: list[ChatTurn] = field(default_factory=list)
     last_active: datetime = field(default_factory=lambda: datetime.now(UTC))
+    turn_lock: asyncio.Lock = field(default_factory=asyncio.Lock)
 
 
 class SessionStore:
@@ -69,7 +70,9 @@ class SessionStore:
         """Caller must hold self._lock."""
         now = datetime.now(UTC)
         expired = [
-            sid for sid, s in self._sessions.items() if now - s.last_active > self._idle_timeout
+            sid
+            for sid, s in self._sessions.items()
+            if now - s.last_active > self._idle_timeout and not s.turn_lock.locked()
         ]
         for sid in expired:
             del self._sessions[sid]
@@ -79,7 +82,12 @@ class SessionStore:
         return len(self._sessions)
 
 
-def compose_prompt(session: ChatSession, new_message: str, max_turns: int = 12) -> str:
+def compose_prompt(
+    session: ChatSession,
+    new_message: str,
+    max_turns: int = 12,
+    max_history_chars: int = 12_000,
+) -> str:
     """Fold a session's recent turns + the new message into one text blob.
 
     Shaped as plain conversational text — calendar/tasks agents already
@@ -89,9 +97,13 @@ def compose_prompt(session: ChatSession, new_message: str, max_turns: int = 12) 
 
     `max_turns` bounds prompt growth within a long-running session —
     without it, a chatty session would grow its input tokens (and cost,
-    and eventually context-window risk) without limit.
+    and eventually context-window risk) without limit. `max_history_chars`
+    covers long replies: the local model has an 8k-token window, and
+    overflowing it would cut off the instructions.
     """
     recent = session.turns[-max_turns:] if max_turns > 0 else session.turns
+    while recent and sum(len(t.content) for t in recent) > max_history_chars:
+        recent = recent[1:]
     if not recent:
         return new_message
 

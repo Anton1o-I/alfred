@@ -14,6 +14,8 @@ class OrchestratorState(TypedDict, total=False):
 
     # Input
     user_message: str
+    latest_message: str  # user_message without earlier conversation turns
+    conversation_id: str
     source: str  # "cli", "imessage", "scheduler", "webhook"
     user_id: str
     request_id: str

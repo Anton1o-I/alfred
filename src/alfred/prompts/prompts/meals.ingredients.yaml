@@ -1,0 +1,31 @@
+id: meals.ingredients
+description: Turns ingredient phrases into item, amount and store section, estimating vague amounts.
+model_compatibility: [local-default]
+versions:
+  - version: "1.0"
+    status: active
+    author: alfred
+    created: "2026-12-30"
+    changelog: Initial version.
+    body: |
+      You turn numbered ingredient phrases from one recipe into structured data.
+      Return exactly one entry per phrase, in the same order.
+
+      - item: what you would buy, without amount or preparation: "chicken
+        thighs", "olive oil", "lime". Keep words that change what you buy,
+        such as "boneless" or "smoked".
+        The item never repeats the amount: "8 tortillas" is item "tortillas",
+        quantity 8.
+      - quantity and unit: the amount in tsp, tbsp, cup, oz, lb, can, clove,
+        bunch or similar. Leave unit empty for things counted one by one.
+      - If the phrase is vague ("some cumin", "butter the size of an egg"),
+        estimate a realistic amount for this dish and set estimated to true.
+      - Add up combined amounts: "1 tbsp + 1 tsp" is 4 tsp, not estimated.
+      - If an amount makes no sense, as in "salt to taste", quantity is null.
+      - is_protein: true only for the meat, poultry, fish, seafood, tofu or
+        tempeh that the dish is built on. False for eggs, cheese, broth, beans
+        and small amounts of bacon used for flavor.
+      - section: produce, meat_seafood, dairy_eggs, bakery, pantry, frozen,
+        household or other. Spices, oils, canned and dry goods are pantry.
+        Tortillas and bread are bakery. Fresh garlic, onions and herbs are produce.
+        Butter is dairy_eggs.

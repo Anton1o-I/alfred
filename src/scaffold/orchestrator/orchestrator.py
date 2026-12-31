@@ -8,10 +8,11 @@ from scaffold.agents.registry import AgentRegistry
 from scaffold.audit.logger import AuditLogger
 from scaffold.budget.policies import BudgetPolicy
 from scaffold.budget.tracker import BudgetTracker
-from scaffold.core.constants import AgentStatus
+from scaffold.core.constants import AgentStatus, loggable_message
 from scaffold.core.models import AgentRequest, AgentResponse
 from scaffold.notifications.service import NotificationService
 from scaffold.orchestrator.graph import build_orchestrator_graph
+from scaffold.orchestrator.progress import ProgressCallback, ProgressEvent
 from scaffold.orchestrator.state import OrchestratorState
 from scaffold.routing.clients import LiteLLMClient
 
@@ -43,10 +44,20 @@ class Orchestrator:
         self._graph = graph.compile()
         self._registry = registry
 
-    async def handle(self, request: AgentRequest) -> AgentResponse:
-        """Process an incoming request through the orchestrator graph."""
+    async def handle(
+        self,
+        request: AgentRequest,
+        on_progress: ProgressCallback | None = None,
+    ) -> AgentResponse:
+        """Process an incoming request through the orchestrator graph.
+
+        `on_progress`, if given, is called as each node starts, including
+        nodes inside the agent's own graph.
+        """
         initial_state: OrchestratorState = {
             "user_message": request.user_message,
+            "latest_message": request.latest_message or request.user_message,
+            "conversation_id": request.conversation_id or "",
             "source": request.source,
             "user_id": request.user_id or "",
             "request_id": request.request_id,
@@ -57,11 +68,13 @@ class Orchestrator:
             "orchestrator_handle",
             request_id=request.request_id[:8],
             source=request.source,
-            message_preview=request.user_message[:80],
+            message_preview=loggable_message(request.source, request.user_message),
         )
 
-        # Run the graph
-        result = await self._graph.ainvoke(initial_state)
+        if on_progress is None:
+            result = await self._graph.ainvoke(initial_state)
+        else:
+            result = await self._run_with_progress(initial_state, on_progress)
 
         status_map = {
             "success": AgentStatus.SUCCESS,
@@ -82,3 +95,25 @@ class Orchestrator:
             },
             data=result.get("agent_data", {}) or {},
         )
+
+    async def _run_with_progress(
+        self, initial_state: OrchestratorState, on_progress: ProgressCallback
+    ) -> OrchestratorState:
+        """Run the graph like `ainvoke`, reporting each node as it starts."""
+        state = initial_state
+        async for namespace, mode, payload in self._graph.astream(
+            initial_state, stream_mode=["tasks", "values"], subgraphs=True
+        ):
+            nested = bool(namespace)
+            if mode == "values":
+                if not nested:
+                    state = payload
+            elif "input" in payload:  # start events carry input; finish events carry result
+                on_progress(
+                    ProgressEvent(
+                        node=payload["name"],
+                        agent=state.get("target_agent", ""),
+                        nested=nested,
+                    )
+                )
+        return state

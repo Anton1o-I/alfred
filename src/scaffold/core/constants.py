@@ -12,6 +12,21 @@ class RequestSource(StrEnum):
     CHAT = "chat"
 
 
+# Sources whose message text must never reach the audit log or the service
+# logs. Email carries third-party content; chat promises that nothing said
+# outlives the session.
+CONTENT_REDACTED_SOURCES: frozenset[RequestSource] = frozenset(
+    {RequestSource.EMAIL, RequestSource.CHAT}
+)
+
+
+def loggable_message(source: str, message: str) -> str:
+    """A short slice of the message for logs, or a marker if it's private."""
+    if source in CONTENT_REDACTED_SOURCES:
+        return f"[redacted: source={source}]"
+    return message[:80]
+
+
 class AgentStatus(StrEnum):
     SUCCESS = "success"
     ERROR = "error"
