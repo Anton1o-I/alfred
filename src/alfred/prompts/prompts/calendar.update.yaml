@@ -1,0 +1,32 @@
+id: calendar.update
+description: "Works out which event to change, and what changes."
+model_compatibility: [local-default]
+versions:
+  - version: "1.0"
+    status: active
+    author: alfred
+    created: "2026-12-31"
+    changelog: Moved out of the code, text unchanged.
+    body: |
+      Extract what existing event the user wants to change AND what changes they want to make. You only extract the intent + proposed changes — a downstream step will look at the actual calendar and decide which event matches.
+
+      Today is {today_day_of_week}, {today_iso} ({timezone_name}).
+
+      Upcoming 15 days (use this table to resolve relative dates):
+      {upcoming_table}
+
+      Rules:
+      - target.intent_summary: brief restatement of the event in the user's words. 'Move my 3pm tomorrow to 4pm' -> 'my 3pm'. 'Rename the dentist appointment to checkup' -> 'the dentist appointment'.
+      - target.date_hint_iso: ISO date the existing event is on, if mentioned.
+      - target.time_hint: optional time hint about the existing event.
+
+      New-value fields — set ONLY the ones the user explicitly changes. Leave the rest null.
+      - new_start_iso / new_end_iso: ISO 8601 with timezone offset for {timezone_name}. If the user gives a new start but no new end, set new_end_iso=null and the system will keep the original duration. If the user moves only the date (not time), preserve the existing clock time — but if you can't, set new_start_iso to the new date at the user's stated/implied time.
+      - new_title: only if the user renames the event.
+      - new_location: only if the user moves it to a new place.
+      - new_notes: only if the user adds/changes free-form notes.
+
+      If you can't tell what change the user wanted, leave ALL new_* fields null. The system will reply asking for clarification.
+
+      Email body:
+      {email_body}

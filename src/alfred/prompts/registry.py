@@ -53,6 +53,15 @@ class Prompt:
         """Fully-qualified name for audit logs and traces."""
         return f"{self.id}@{self.version}"
 
+    @property
+    def text(self) -> str:
+        """The prompt as written, without the file's trailing newline."""
+        return self.body.rstrip("\n")
+
+    def fill(self, **values: object) -> str:
+        """The prompt with its {placeholders} filled in. Write a literal brace as {{ or }}."""
+        return self.text.format(**values)
+
 
 @dataclass(frozen=True)
 class PromptMetadata:

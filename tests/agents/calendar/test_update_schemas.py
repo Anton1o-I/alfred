@@ -7,7 +7,7 @@ from datetime import UTC, datetime, timedelta
 import pytest
 
 from alfred.agents.calendar.icloud_client import EventPatch
-from alfred.agents.calendar.workflow import EventReference, UpdateEventDraft
+from alfred.agents.calendar.schemas import EventReference, UpdateEventDraft
 
 _UTC = UTC
 

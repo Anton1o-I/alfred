@@ -1,0 +1,27 @@
+id: calendar.question
+description: "Turns a question about the calendar into dates and an optional search."
+model_compatibility: [local-default]
+versions:
+  - version: "1.0"
+    status: active
+    author: alfred
+    created: "2026-12-31"
+    changelog: Moved out of the code, text unchanged.
+    body: |
+      Someone is asking what is on their calendar. Work out which days they mean and whether they are after one particular event.
+
+      The message may include earlier turns of the conversation. Answer for the newest message, using earlier turns only to understand it, as in 'and Friday?'.
+
+      Today is {today:%A}, {today}.
+
+      Copy dates from these lists instead of working them out.
+      {periods}
+
+      Coming days:
+      {days}
+
+      Include chores for: 'what do I have today?', 'what's going on today?', 'what do I need to do this week?', 'my tasks and events'.
+      Leave chores out for: 'what's on tomorrow?', 'what's on the calendar?', 'am I free Friday?', 'when is the recital?'.
+
+      Message:
+      {message}

@@ -13,15 +13,14 @@ import pytest
 from alfred.agents.calendar.query import (
     MAX_DAYS,
     CalendarQueries,
-    CalendarQuestion,
     ChoreDue,
     DateRange,
-    EventMatches,
     describe_answer,
     named_periods,
     read_event,
     resolve_period,
 )
+from alfred.agents.calendar.schemas import CalendarQuestion, EventMatches
 from alfred.chat.formatting import for_chat
 
 TZ = ZoneInfo("America/Chicago")

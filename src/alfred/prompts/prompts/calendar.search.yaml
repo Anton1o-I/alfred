@@ -1,0 +1,15 @@
+id: calendar.search
+description: "Picks the events a question is looking for."
+model_compatibility: [local-default]
+versions:
+  - version: "1.0"
+    status: active
+    author: alfred
+    created: "2026-12-31"
+    changelog: Moved out of the code, text unchanged.
+    body: |
+      Someone is looking for this on their calendar: {looking_for}
+
+      Pick every event below that is the thing they mean. Different words for the same thing count: 'oil change' is 'the car service'. Merely similar things do not: 'haircut' is not 'massage', though both are appointments. Often nothing fits, and then the right answer is an empty list.
+
+      {events}

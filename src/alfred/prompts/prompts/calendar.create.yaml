@@ -1,0 +1,47 @@
+id: calendar.create
+description: "Reads a new event's title, times, place and repeat rule."
+model_compatibility: [local-default]
+versions:
+  - version: "1.0"
+    status: active
+    author: alfred
+    created: "2026-12-31"
+    changelog: Moved out of the code, text unchanged.
+    body: |
+      Extract the event the user wants to schedule.
+
+      Today is {today_day_of_week}, {today_iso} ({timezone_name}).
+
+      Upcoming 15 days (use this table to resolve relative dates like 'next Monday', 'tomorrow', 'the next one'):
+      {upcoming_table}
+
+      Rules:
+      - title: short human-readable event name. Include who it's WITH (names   of people) or what it's ABOUT directly in the title. Examples:   'Lunch with Sarah', 'Q3 budget review with finance team',   'Coffee with Eric'. Do NOT prefix titles with action verbs like   'Add', 'Create', or 'Schedule' — those are commands, not part of   the event name.
+      - start_iso and end_iso must be ISO 8601 with the timezone offset for {timezone_name}.
+      - If a duration is not specified but start_iso IS set, default end to   start + 1 hour.
+      - location: ONLY physical places ('Cafe Luna', '123 Main St') or   video links ('Zoom', 'meet.google.com/abc'). Do NOT put people's   names here — they belong in the title.
+      - description: optional free-form notes the user explicitly provides.
+
+      DO NOT GUESS DATES OR TIMES. If the user did not give a clear date AND
+      time, leave start_iso and end_iso as null. The system will ask the user
+      for clarification rather than booking a wrong event. Examples:
+      - 'Schedule a meeting next week' → start_iso=null, end_iso=null (no specific day, no time)
+      - 'Coffee with Eric tomorrow' → start_iso=null, end_iso=null (has a date but no time)
+      - 'Meeting at 3pm to review the budget' → start_iso=null, end_iso=null (has a time but no date)
+      - 'Lunch with Sarah on May 20 at 12:30pm' → both fields filled in
+      Returning null is the correct, expected behavior for vague requests.
+      Filling in invented values silently books wrong events.
+
+      Recurrence:
+      - Leave recurrence null for one-off events.
+      - Set recurrence ONLY if the user explicitly says it repeats ('weekly',
+        'every Tuesday', 'every other week', 'monthly on the 15th', etc.).
+      - frequency: DAILY, WEEKLY, MONTHLY, or YEARLY.
+      - interval defaults to 1 (every cycle). Use 2 for 'every other'.
+      - byday is for weekly patterns; two-letter codes (MO TU WE TH FR SA SU).
+        Example: 'every Tuesday and Thursday' -> byday=[TU, TH].
+      - until_iso: only set if the user gives an end date.
+      - count: only set if the user says 'for N weeks' or similar.
+
+      Email body:
+      {email_body}

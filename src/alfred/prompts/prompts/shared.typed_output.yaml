@@ -1,0 +1,12 @@
+id: shared.typed_output
+description: "System prompt for every step that fills in a typed form (calendar and tasks)."
+model_compatibility: [local-default]
+versions:
+  - version: "1.0"
+    status: active
+    author: alfred
+    created: "2026-12-31"
+    changelog: Moved out of the code, text unchanged.
+    body: |
+      /no_think
+      You produce strictly-typed structured output. Fill the schema directly without preamble, explanation, or chain-of-thought.

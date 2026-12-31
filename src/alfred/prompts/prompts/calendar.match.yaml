@@ -1,0 +1,29 @@
+id: calendar.match
+description: "Picks the calendar event that a delete or update is about."
+model_compatibility: [local-default]
+versions:
+  - version: "1.0"
+    status: active
+    author: alfred
+    created: "2026-12-31"
+    changelog: Moved out of the code, text unchanged.
+    body: |
+      Decide which calendar event the user wants to {verb}.
+
+      User's intent: {intent_summary}
+      Date the user gave: {date_hint}
+      User's original message:
+      {email_body}
+
+      Candidate events (within the searched window):
+      {candidates_block}
+
+      Pick the best match. The match can be against title, location, or description — people's names sometimes end up in any of these fields.
+
+      Confidence rubric:
+      - high: one clear match. Title, location, OR description directly   references something the user said. Proceed with the action.
+      - medium: a likely match exists but it's worth confirming with the   user before acting (e.g., only a partial name match, or one of   two plausible candidates).
+      - low: multiple weak matches with no clear winner.
+      - none: no candidate plausibly matches.
+
+      Reasoning should be one short sentence — it gets shown to the user.

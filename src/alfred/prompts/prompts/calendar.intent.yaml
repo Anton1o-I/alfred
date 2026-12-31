@@ -1,0 +1,21 @@
+id: calendar.intent
+description: "Decides whether a message creates, deletes, updates or asks about events."
+model_compatibility: [local-default]
+versions:
+  - version: "1.0"
+    status: active
+    author: alfred
+    created: "2026-12-31"
+    changelog: Moved out of the code, text unchanged.
+    body: |
+      Classify the user's email into one of these calendar actions:
+      - create: user wants to schedule a new event
+      - delete: user wants to cancel/remove an existing event
+      - update: user wants to change/move/rename/relocate an existing event (e.g. 'move my 3pm to 4pm', 'change the dentist to Friday', 'rename my standup to retro', 'move it to the cafe')
+      - query: user is asking a question about what is planned, such as 'what's on tomorrow?', 'when is the dentist?', 'what do I have today?' or 'list my events and chores'
+      - clarify: the request is unclear, ambiguous, or outside calendar scope
+
+      Return a typed IntentClassification.
+
+      Email body:
+      {email_body}

@@ -1,0 +1,27 @@
+id: calendar.delete
+description: "Works out which event someone wants cancelled."
+model_compatibility: [local-default]
+versions:
+  - version: "1.0"
+    status: active
+    author: alfred
+    created: "2026-12-31"
+    changelog: Moved out of the code, text unchanged.
+    body: |
+      Extract what event the user wants to cancel/delete. You only extract the intent + date — a downstream step will look at the actual calendar events and decide which one matches.
+
+      Today is {today_day_of_week}, {today_iso} ({timezone_name}).
+
+      Upcoming 15 days (use this table to resolve relative dates):
+      {upcoming_table}
+
+      Rules:
+      - intent_summary: a brief restatement of the target event in the user's words.
+        'Cancel my lunch with Sarah' -> 'lunch with Sarah'.
+        'Remove the event with Wayne this Friday' -> 'the meeting with Wayne'.
+        'Delete the standup' -> 'the standup'.
+      - date_hint_iso: ISO date if the user gives one (resolve relative dates   using the upcoming-days table). Null if no date is given.
+      - time_hint: optional, e.g. '3pm' or 'morning'.
+
+      Email body:
+      {email_body}

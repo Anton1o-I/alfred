@@ -14,9 +14,11 @@ from typing import TYPE_CHECKING, Any
 from zoneinfo import ZoneInfo
 
 import structlog
-from pydantic import BaseModel, Field
 
 from alfred.agents.calendar.outcomes import Outcome
+from alfred.agents.calendar.schemas import CalendarQuestion, EventMatches
+from alfred.agents.calendar.specialists import add_usage
+from alfred.prompts import load_prompt
 
 if TYPE_CHECKING:
     from pydantic_ai import Agent
@@ -29,45 +31,6 @@ SEARCH_DAYS = 90
 MAX_DAYS = 92
 _MAX_EVENTS = 500  # repeating events count once per occurrence
 _TIMES_SHOWN_PER_MATCH = 3
-
-
-# ── What the model returns ────────────────────────────────────────────────
-
-
-class CalendarQuestion(BaseModel):
-    """What the person wants to know."""
-
-    start_date: date | None = Field(
-        default=None, description="First day asked about. Null if they gave no dates."
-    )
-    end_date: date | None = Field(
-        default=None, description="Last day asked about, inclusive. Same as start_date for one day."
-    )
-    looking_for: str | None = Field(
-        default=None,
-        description=(
-            "The particular event they are asking about, such as 'dentist' or 'lunch with Sam'. "
-            "Null when they want to see everything in the period."
-        ),
-    )
-    include_chores: bool = Field(
-        description=(
-            "True if they mention chores, tasks or to-dos, or ask what they have or have to do, "
-            "as in 'what do I have today?' or 'what's going on today?'. False if they ask what is "
-            "on the calendar or schedule, whether they are free, or about one particular event."
-        ),
-    )
-
-
-class EventMatches(BaseModel):
-    """Which listed events the question is about."""
-
-    reasoning: str = Field(
-        default="", description="One short sentence: which events are the same thing, if any."
-    )
-    numbers: list[int] = Field(
-        default_factory=list, description="Numbers of the matching events. Empty if none match."
-    )
 
 
 # ── Values the code works with ────────────────────────────────────────────
@@ -303,30 +266,6 @@ def describe_answer(answer: CalendarAnswer) -> str:
 # ── Workflow steps ────────────────────────────────────────────────────────
 
 
-_QUESTION_PROMPT = (
-    "Someone is asking what is on their calendar. Work out which days they mean and whether "
-    "they are after one particular event.\n\n"
-    "The message may include earlier turns of the conversation. Answer for the newest message, "
-    "using earlier turns only to understand it, as in 'and Friday?'.\n\n"
-    "Today is {today:%A}, {today}.\n\n"
-    "Copy dates from these lists instead of working them out.\n{periods}\n\n"
-    "Coming days:\n{days}\n\n"
-    "Include chores for: 'what do I have today?', 'what's going on today?', 'what do I need to "
-    "do this week?', 'my tasks and events'.\n"
-    "Leave chores out for: 'what's on tomorrow?', 'what's on the calendar?', 'am I free "
-    "Friday?', 'when is the recital?'.\n\n"
-    "Message:\n{message}"
-)
-
-_MATCH_PROMPT = (
-    "Someone is looking for this on their calendar: {looking_for}\n\n"
-    "Pick every event below that is the thing they mean. Different words for the same thing "
-    "count: 'oil change' is 'the car service'. Merely similar things do not: 'haircut' is not "
-    "'massage', though both are appointments. Often nothing fits, and then the right answer is "
-    "an empty list.\n\n{events}"
-)
-
-
 @dataclass
 class CalendarQueries:
     """The two workflow nodes behind action=query."""
@@ -339,7 +278,7 @@ class CalendarQueries:
 
     async def parse(self, state: dict[str, Any]) -> dict[str, Any]:
         today = date.fromisoformat(state["today_iso"])
-        prompt = _QUESTION_PROMPT.format(
+        prompt = load_prompt("calendar.question").fill(
             today=today,
             periods="\n".join(
                 f"- {name}: {p.first} to {p.last}" for name, p in named_periods(today).items()
@@ -358,7 +297,7 @@ class CalendarQueries:
             search=bool(question.looking_for),
             chores=question.include_chores,
         )
-        return {"question": question, **_add_usage(state, result.usage())}
+        return {"question": question, **add_usage(state, result.usage())}
 
     async def answer(self, state: dict[str, Any]) -> dict[str, Any]:
         question: CalendarQuestion = state["question"]
@@ -379,7 +318,7 @@ class CalendarQueries:
         if question.looking_for and events:
             matches, usage = await self._matching(question.looking_for, events)
             answer = replace(answer, events=tuple(matches))
-            updates = _add_usage(state, usage)
+            updates = add_usage(state, usage)
         if question.include_chores and self.find_chores:
             answer = await self._with_chores(answer, now)
         log.info(
@@ -408,7 +347,7 @@ class CalendarQueries:
             f"{n}. {group[0].title}{_place(group[0])}" for n, group in enumerate(groups, start=1)
         )
         result = await self.match_agent.run(
-            _MATCH_PROMPT.format(looking_for=looking_for, events=listing)
+            load_prompt("calendar.search").fill(looking_for=looking_for, events=listing)
         )
         picked = {n for n in result.output.numbers if 1 <= n <= len(groups)}
         return [e for n in sorted(picked) for e in groups[n - 1]], result.usage()
@@ -422,9 +361,3 @@ class CalendarQueries:
             return replace(answer, chores_unavailable=True)
         return replace(answer, chores=chores_in(chores, answer.period, answer.today))
 
-
-def _add_usage(state: dict[str, Any], usage: RunUsage) -> dict[str, int]:
-    return {
-        "input_tokens": state.get("input_tokens", 0) + (usage.input_tokens or 0),
-        "output_tokens": state.get("output_tokens", 0) + (usage.output_tokens or 0),
-    }
