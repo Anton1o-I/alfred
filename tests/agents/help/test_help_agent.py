@@ -41,7 +41,7 @@ async def test_overview_covers_registered_agents_only() -> None:
 
 
 async def test_overview_admits_what_is_missing() -> None:
-    assert "Not yet: showing what's on the calendar." in await _ask("general", CalendarAgent)
+    assert "Not yet: weekly meal plans" in await _ask("general", MealsAgent)
 
 
 async def test_one_area_shows_more_on_that_area() -> None:

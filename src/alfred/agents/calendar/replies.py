@@ -16,6 +16,7 @@ from collections.abc import Callable
 from typing import Any
 
 from alfred.agents.calendar.outcomes import Outcome
+from alfred.agents.calendar.query import describe_answer
 from alfred.agents.calendar.renderers import (
     render_clarification_html,
     render_clarification_plain,
@@ -226,16 +227,16 @@ def _reply_update_no_change(_state: dict[str, Any]) -> ReplyPair:
     return _wrap_clarification(txt)
 
 
+def _reply_answered(state: dict[str, Any]) -> ReplyPair:
+    txt = describe_answer(state["answer"])
+    return render_clarification_plain(txt), render_clarification_html(txt, header="Your calendar")
+
+
 # ── Generic fallbacks ───────────────────────────────────────────────────────
 
 
 def _reply_incomplete(state: dict[str, Any]) -> ReplyPair:
     txt = _format_incomplete_text(state.get("completeness_issues", []))
-    return _wrap_clarification(txt)
-
-
-def _reply_unsupported(state: dict[str, Any]) -> ReplyPair:
-    txt = state.get("error_message", "That action isn't supported yet.")
     return _wrap_clarification(txt)
 
 
@@ -249,9 +250,9 @@ def _reply_error(state: dict[str, Any]) -> ReplyPair:
 
 def _reply_clarification(_state: dict[str, Any]) -> ReplyPair:
     txt = (
-        "I couldn't tell what calendar action you wanted. I can create, "
-        "update, and cancel events — try something like 'Lunch with Sarah "
-        "next Wednesday at 12:30pm'."
+        "I couldn't tell what you wanted. I can look up, create, update, and "
+        "cancel events. Try 'What's on tomorrow?' or 'Lunch with Sarah next "
+        "Wednesday at 12:30pm'."
     )
     return _wrap_clarification(txt)
 
@@ -269,7 +270,7 @@ _HANDLERS: dict[str, _HandlerFn] = {
     Outcome.UPDATE_NEEDS_CONFIRMATION.value: _reply_update_needs_confirmation,
     Outcome.UPDATE_NO_CHANGE.value: _reply_update_no_change,
     Outcome.INCOMPLETE.value: _reply_incomplete,
-    Outcome.UNSUPPORTED.value: _reply_unsupported,
+    Outcome.ANSWERED.value: _reply_answered,
     Outcome.ERROR.value: _reply_error,
     Outcome.CLARIFICATION.value: _reply_clarification,
 }

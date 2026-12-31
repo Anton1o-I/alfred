@@ -28,8 +28,10 @@ class Outcome(StrEnum):
     UPDATE_NEEDS_CONFIRMATION = "update_needs_confirmation"
     UPDATE_NO_CHANGE = "update_no_change"
 
+    # Query branch
+    ANSWERED = "answered"
+
     # Validation / fallback
     INCOMPLETE = "incomplete"
-    UNSUPPORTED = "unsupported"
     CLARIFICATION = "clarification"
     ERROR = "error"

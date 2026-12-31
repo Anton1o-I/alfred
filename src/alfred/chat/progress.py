@@ -30,6 +30,8 @@ AGENT_STEPS: dict[str, dict[str, str]] = {
         "parse_update_target": "Working out which event you mean…",
         "fetch_candidates_for_update": "Looking through the calendar…",
         "update_event_action": "Updating the event…",
+        "parse_question": "Working out which days you mean…",
+        "answer_question": "Looking through the calendar…",
     },
     "tasks": {
         "parse_chore_draft": "Working out the chore details…",

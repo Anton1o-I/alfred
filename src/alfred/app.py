@@ -3,9 +3,12 @@
 from __future__ import annotations
 
 import os
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
+from datetime import datetime
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
+from zoneinfo import ZoneInfo
 
 import structlog
 
@@ -22,6 +25,10 @@ from scaffold.routing.clients import LiteLLMClient
 from scaffold.scheduler.registry import RoutineRegistry
 from scaffold.storage.database import Database
 from scaffold.tools.registry import ToolRegistry
+
+if TYPE_CHECKING:
+    from alfred.agents.calendar.query import ChoreDue, ChoreLookup
+    from alfred.agents.tasks.store import ChoreStore
 
 log = structlog.get_logger()
 
@@ -288,6 +295,35 @@ def _build_calendar_client(
     return None
 
 
+def _assignee_names(settings: Settings) -> dict[str, str]:
+    """user_id to display name, from the env vars named in the recipient configs."""
+    names: dict[str, str] = {}
+    for r in settings.notifications.recipients:
+        if r.name_env and (name := os.environ.get(r.name_env, "").strip()):
+            names[r.user_id] = name
+    return names
+
+
+def chore_lookup(
+    get_store: Callable[[], ChoreStore], names: Mapping[str, str], tz: ZoneInfo
+) -> ChoreLookup:
+    """Lets the calendar agent read chores without depending on the tasks agent."""
+    from alfred.agents.calendar.query import ChoreDue
+    from alfred.agents.tasks.replies import humanize_assignee
+
+    async def find(now: datetime) -> Sequence[ChoreDue]:
+        return [
+            ChoreDue(
+                s.chore.title,
+                humanize_assignee(s.chore.assignee, dict(names)),
+                s.next_due.astimezone(tz).date(),
+            )
+            for s in await get_store().status_for_all_active(now=now, tz=tz)
+        ]
+
+    return find
+
+
 def _register_agents(
     registry: AgentRegistry,
     settings: Settings,
@@ -297,6 +333,9 @@ def _register_agents(
     db: Database,
 ) -> None:
     """Register all concrete agents that are enabled in config."""
+    tasks_config = settings.agents.get("tasks")
+    assignee_names = _assignee_names(settings)
+
     # Calendar agent
     cal_config = settings.agents.get("calendar")
     if cal_config and cal_config.enabled:
@@ -308,11 +347,20 @@ def _register_agents(
             if client is None:
                 log.warning("calendar_agent_init_skipped", reason="no_client")
             else:
+                find_chores = None
+                if tasks_config and tasks_config.enabled:
+                    # The tasks agent registers after this one, so look it up when asked.
+                    find_chores = chore_lookup(
+                        lambda: registry.get("tasks").store,  # type: ignore[union-attr]
+                        assignee_names,
+                        ZoneInfo(calendar_config.timezone),
+                    )
                 agent = CalendarAgent(
                     google_client=client,
                     litellm_client=litellm_client,
                     calendar_config=calendar_config,
                     notification_service=notification_service,
+                    find_chores=find_chores,
                 )
                 registry.register(agent, cal_config)
         except Exception as e:
@@ -334,22 +382,12 @@ def _register_agents(
             log.warning("curator_agent_init_failed", error=str(e))
 
     # Tasks agent (household chores with shame mode)
-    tasks_config = settings.agents.get("tasks")
     if tasks_config and tasks_config.enabled:
         try:
             from alfred.agents.calendar.agent import CalendarConfig
             from alfred.agents.tasks.agent import TasksAgent
 
             tz_name = CalendarConfig(config_dir).timezone
-            # Build user_id → display name map from recipient configs so the
-            # tasks workflow can resolve natural-language assignee references
-            # ("assign to <name>") back to the canonical user_id.
-            assignee_names: dict[str, str] = {}
-            for r in settings.notifications.recipients:
-                if r.name_env:
-                    name = os.environ.get(r.name_env, "").strip()
-                    if name:
-                        assignee_names[r.user_id] = name
             agent = TasksAgent(
                 db=db,
                 litellm_client=litellm_client,

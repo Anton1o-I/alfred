@@ -22,7 +22,11 @@ class TasksAgent(AgentBase):
     """Household chore tracker — accepts create/complete/list/delete/update."""
 
     name = "tasks"
-    description = "Track recurring household chores, send reminders, mark completions"
+    description = (
+        "Household chores, to-dos and reminders to do something: add, change, complete or delete "
+        "them, and list or ask about chores alone. Questions that also cover events or the whole "
+        "day belong to calendar"
+    )
     model = "local-default"
     help_info = AgentHelp(
         title="Chores and tasks",

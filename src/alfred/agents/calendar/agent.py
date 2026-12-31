@@ -18,6 +18,7 @@ from opentelemetry import trace
 
 from alfred.agents.calendar.google_client import GoogleCalendarClient
 from alfred.agents.calendar.icloud_client import IcloudCalendarClient
+from alfred.agents.calendar.query import ChoreLookup
 from alfred.agents.calendar.workflow import build_calendar_graph
 from scaffold.agents.base import AgentBase, AgentContext, AgentHelp, AgentResult
 from scaffold.core.models import TokenUsage
@@ -75,17 +76,26 @@ class CalendarAgent(AgentBase):
     """Family calendar agent — runs the LangGraph calendar workflow."""
 
     name = "calendar"
-    description = "Family calendar management, scheduling, and conflict detection"
+    description = (
+        "Family calendar: adding, moving and cancelling events, and questions about what is "
+        "planned, such as 'what's on tomorrow?', 'when is the dentist?', 'what do I have today?', "
+        "or events and chores together. Not questions about chores alone"
+    )
     model = "local-default"
     help_info = AgentHelp(
         title="Calendar",
-        summary="Add, move and cancel events on the family calendar. I warn you about conflicts.",
-        examples=(
-            "Schedule a dentist appointment Tuesday at 3pm",
-            "Move the dentist to Friday at 2",
+        summary=(
+            "Ask what's on the family calendar, or add, move and cancel events. "
+            "I warn you about conflicts."
         ),
-        more_examples=("Cancel the dentist appointment", "Add piano lessons every Monday at 5pm"),
-        not_yet="showing what's on the calendar",
+        examples=("What do I have today?", "Schedule a dentist appointment Tuesday at 3pm"),
+        more_examples=(
+            "What's on this weekend?",
+            "When is the dentist?",
+            "Move the dentist to Friday at 2",
+            "Cancel the dentist appointment",
+            "Add piano lessons every Monday at 5pm",
+        ),
     )
 
     def __init__(
@@ -95,6 +105,7 @@ class CalendarAgent(AgentBase):
         calendar_config: CalendarConfig,
         notification_service: Any = None,  # noqa: ARG002 — kept for registry signature compat
         now_fn: Any = None,  # optional override for "today" in the workflow (simulation)
+        find_chores: ChoreLookup | None = None,
     ) -> None:
         self._client = google_client
         self._config = calendar_config
@@ -107,6 +118,7 @@ class CalendarAgent(AgentBase):
             litellm_client=litellm_client,
             model_name="local-default",
             now_fn=now_fn,
+            find_chores=find_chores,
         )
 
     async def run(self, message: str, context: AgentContext) -> AgentResult:  # noqa: ARG002

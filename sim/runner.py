@@ -31,6 +31,8 @@ from alfred.agents.calendar.agent import CalendarAgent, CalendarConfig
 from alfred.agents.meals.agent import MealsAgent
 from alfred.agents.meals.household import MealsConfig
 from alfred.agents.tasks.agent import TasksAgent
+from alfred.agents.tasks.store import ChoreStore
+from alfred.app import chore_lookup
 from alfred.chat.session import ChatSession, ChatTurn, compose_prompt
 from scaffold.agents.base import AgentContext
 from scaffold.routing.clients import LiteLLMClient
@@ -38,6 +40,8 @@ from scaffold.storage.database import Database
 from sim.in_memory_calendar import InMemoryCalendarClient
 
 log = structlog.get_logger()
+
+SIM_NAMES = {"primary": "Alex", "secondary": "Sam"}
 
 
 @dataclass
@@ -129,7 +133,7 @@ async def run_scenarios(
                     # Fixed persona-neutral test identities so scenarios can
                     # assert that natural-language assignee references resolve
                     # correctly without leaking real names into the repo.
-                    assignee_names={"primary": "Alex", "secondary": "Sam"},
+                    assignee_names=SIM_NAMES,
                 )
                 result = await agent.run(sc.email, ctx)
                 failures = await _check_task_expectations(sc, result, db)
@@ -144,11 +148,14 @@ async def run_scenarios(
                 client.seed(sc.initial_calendar)
                 cfg = CalendarConfig(Path("config"))
                 cfg.timezone = timezone
+                db = await _make_in_memory_db(sc)
+                store = ChoreStore(db)
                 agent = CalendarAgent(
                     google_client=client,
                     litellm_client=litellm_client,
                     calendar_config=cfg,
                     now_fn=lambda fn=fixed_now: fn,
+                    find_chores=chore_lookup(lambda s=store: s, SIM_NAMES, tz),
                 )
                 result = await agent.run(sc.email, ctx)
                 failures = _check_expectations(

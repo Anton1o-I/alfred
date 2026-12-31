@@ -26,8 +26,9 @@ Graph:
       │                                                        ▼
       │                                                   build_reply (confirmation)
       │
-      ├─ action=delete   ──▶ mark_unsupported   ──▶ build_reply
-      ├─ action=query    ──▶ mark_unsupported   ──▶ build_reply
+      ├─ action=delete   ──▶ parse_delete_target ─▶ … ──▶ build_reply
+      ├─ action=update   ──▶ parse_update_target ─▶ … ──▶ build_reply
+      ├─ action=query    ──▶ parse_question ─▶ answer_question ──▶ build_reply
       └─ action=clarify  ──▶ mark_clarification ──▶ build_reply
                                                         │
                                                         ▼
@@ -49,6 +50,13 @@ from pydantic_ai import Agent
 
 from alfred.agents.calendar.icloud_client import EventPatch
 from alfred.agents.calendar.outcomes import Outcome
+from alfred.agents.calendar.query import (
+    CalendarAnswer,
+    CalendarQueries,
+    CalendarQuestion,
+    ChoreLookup,
+    EventMatches,
+)
 from alfred.agents.calendar.replies import build_reply_pair
 from scaffold.routing.typed_models import chat_model
 
@@ -361,13 +369,17 @@ class CalendarState(TypedDict, total=False):
     update_target: dict  # serialized UpdateEventDraft + flat patch fields for replies
     updated_event: dict
 
+    # Query branch
+    question: CalendarQuestion
+    answer: CalendarAnswer
+
     # Which intent owns the current match-resolution flow ("delete" | "update").
     # Set by the parse step so mark_needs_confirmation / mark_*_not_found can
     # emit the correct outcome string without forking the marker nodes.
     intent_kind: str
 
     # Final outcome — drives build_reply
-    outcome: str  # created | conflict | incomplete | clarification | unsupported | error
+    outcome: str  # created | conflict | incomplete | clarification | answered | error
     error_message: str
 
     # Reply text/html (output of build_reply)
@@ -389,7 +401,9 @@ _INTENT_PROMPT = (
     "- update: user wants to change/move/rename/relocate an existing event "
     "(e.g. 'move my 3pm to 4pm', 'change the dentist to Friday', "
     "'rename my standup to retro', 'move it to the cafe')\n"
-    "- query: user wants to see what's on the calendar\n"
+    "- query: user is asking a question about what is planned, such as "
+    "'what's on tomorrow?', 'when is the dentist?', 'what do I have today?' "
+    "or 'list my events and chores'\n"
     "- clarify: the request is unclear, ambiguous, or outside calendar scope\n"
     "\n"
     "Return a typed IntentClassification.\n"
@@ -579,12 +593,15 @@ def build_calendar_graph(
     litellm_client: LiteLLMClient,
     model_name: str = "local-default",
     now_fn: Any = None,
+    find_chores: ChoreLookup | None = None,
 ) -> Any:
     """Compile the calendar workflow with deps closed over.
 
     `now_fn` overrides the source of "today" for the enrich node — pass a
     zero-arg callable returning a timezone-aware datetime when running
     simulations against fixed dates. Defaults to `datetime.now(tz)`.
+
+    `find_chores` lets questions such as "what do I have today?" cover chores.
     """
     # Intent classification ALWAYS runs locally — it's a small classification
     # task and routing decisions shouldn't themselves cost cloud tokens.
@@ -602,6 +619,15 @@ def build_calendar_graph(
     match_agent_cloud = _make_specialist(litellm_client, "cloud-default", EventMatchDecision)
     update_parse_local = _make_specialist(litellm_client, model_name, UpdateEventDraft)
     update_parse_cloud = _make_specialist(litellm_client, "cloud-default", UpdateEventDraft)
+
+    # Questions always stay local, whatever complexity the classifier picked.
+    queries = CalendarQueries(
+        calendar=calendar_client,
+        question_agent=_make_specialist(litellm_client, model_name, CalendarQuestion),
+        match_agent=_make_specialist(litellm_client, model_name, EventMatches),
+        find_chores=find_chores,
+        now_fn=now_fn,
+    )
 
     def _pick_model_label(state: CalendarState) -> tuple[str, str]:
         """Return (specialist_pool_label, model_name_for_logging)."""
@@ -1225,16 +1251,6 @@ def build_calendar_graph(
             return {"outcome": Outcome.UPDATE_NEEDS_CONFIRMATION.value}
         return {"outcome": Outcome.DELETE_NEEDS_CONFIRMATION.value}
 
-    async def mark_unsupported(state: CalendarState) -> dict:
-        action = state.get("action", "unknown")
-        return {
-            "outcome": Outcome.UNSUPPORTED.value,
-            "error_message": (
-                f"The '{action}' action isn't supported yet — I can only "
-                "schedule, update, and cancel events for now. Listing/queries are coming."
-            ),
-        }
-
     async def mark_clarification(state: CalendarState) -> dict:
         return {"outcome": Outcome.CLARIFICATION.value}
 
@@ -1259,7 +1275,7 @@ def build_calendar_graph(
         if action == "update":
             return "parse_update_target"
         if action == "query":
-            return "mark_unsupported"
+            return "parse_question"
         return "mark_clarification"
 
     def route_after_parse_update(state: CalendarState) -> str:
@@ -1343,7 +1359,8 @@ def build_calendar_graph(
         ("mark_needs_confirmation", mark_needs_confirmation),
         ("mark_delete_not_found", mark_delete_not_found),
         ("mark_update_not_found", mark_update_not_found),
-        ("mark_unsupported", mark_unsupported),
+        ("parse_question", queries.parse),
+        ("answer_question", queries.answer),
         ("mark_clarification", mark_clarification),
         ("build_reply", build_reply),
     ]:
@@ -1358,7 +1375,7 @@ def build_calendar_graph(
             "parse_event": "parse_event",
             "parse_delete_target": "parse_delete_target",
             "parse_update_target": "parse_update_target",
-            "mark_unsupported": "mark_unsupported",
+            "parse_question": "parse_question",
             "mark_clarification": "mark_clarification",
         },
     )
@@ -1411,7 +1428,9 @@ def build_calendar_graph(
     )
     graph.add_edge("update_event_action", "build_reply")
     graph.add_edge("mark_update_not_found", "build_reply")
-    graph.add_edge("mark_unsupported", "build_reply")
+    # Query branch
+    graph.add_edge("parse_question", "answer_question")
+    graph.add_edge("answer_question", "build_reply")
     graph.add_edge("mark_clarification", "build_reply")
     graph.add_edge("build_reply", END)
 
