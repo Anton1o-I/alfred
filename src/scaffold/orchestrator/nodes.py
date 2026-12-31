@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import time
 from typing import Any
 
@@ -18,6 +19,43 @@ from scaffold.orchestrator.state import OrchestratorState
 from scaffold.routing.clients import LiteLLMClient
 
 log = structlog.get_logger()
+
+
+_NO_AGENT = "none"
+_ROUTER_PROMPT = (
+    "You are a request router. Pick the agent that should handle the user's newest message.\n\n"
+    "Available agents:\n{agents}\n\n"
+    "The message may include earlier turns of the conversation. Route the newest message, not "
+    "the earlier ones. If it is a short reply such as 'yes', 'save' or a number, it answers the "
+    "assistant's last turn, so pick the agent that turn was about.\n\n"
+    "If no agent fits, pick none."
+)
+
+
+def _router_prompt(agent_list: str, previous_agent: str) -> str:
+    prompt = _ROUTER_PROMPT.format(agents=agent_list)
+    if previous_agent:
+        prompt += f"\n\nThe assistant's last turn came from: {previous_agent}"
+    return prompt
+
+
+def _router_schema(names: list[str]) -> dict[str, Any]:
+    """Limits the reply to real agent names, so the model can't answer the user instead."""
+    return {
+        "type": "object",
+        "properties": {"agent": {"type": "string", "enum": [*names, _NO_AGENT]}},
+        "required": ["agent"],
+        "additionalProperties": False,
+    }
+
+
+def _read_choice(content: str) -> str:
+    """The chosen agent's name, or "" for none or an unreadable reply."""
+    try:
+        choice = json.loads(content)["agent"]
+    except (ValueError, KeyError, TypeError):
+        return ""
+    return "" if choice == _NO_AGENT else str(choice)
 
 
 def create_intent_classifier(
@@ -48,25 +86,15 @@ def create_intent_classifier(
             f"- {a['name']}: {a['description']}" for a in agents
         )
 
+        names = [a["name"] for a in agents]
         response = await client.complete(
             messages=[{"role": "user", "content": state["user_message"]}],
             model=model,
-            system=(
-                "You are a request router. Given the user's message, select the most "
-                "appropriate agent to handle it. Respond with ONLY the agent name, "
-                "nothing else.\n\n"
-                f"Available agents:\n{agent_list}\n\n"
-                "If no agent fits, respond with: none"
-            ),
+            system=_router_prompt(agent_list, state.get("previous_agent", "")),
             max_tokens=50,
+            json_schema=_router_schema(names),
         )
-
-        target = response.content.strip().lower()
-
-        # Validate the agent exists
-        if registry.get(target) is None:
-            # Fallback: keyword matching
-            target = _keyword_fallback(state["user_message"], agents)
+        target = _read_choice(response.content)
 
         # Fail closed — never silently dispatch to an unmatched agent
         if not target or registry.get(target) is None:
@@ -88,27 +116,6 @@ def create_intent_classifier(
         }
 
     return classify_intent
-
-
-def _keyword_fallback(message: str, agents: list[dict[str, str]]) -> str:
-    """Simple keyword-based fallback for intent classification."""
-    msg = message.lower()
-    keyword_map = {
-        "calendar": ["calendar", "schedule", "appointment", "meeting", "event", "busy"],
-        "meals": ["meal", "dinner", "lunch", "recipe", "grocery", "cook", "food"],
-        "research": ["research", "find", "look up", "compare", "recommend", "search"],
-        "news": ["news", "headline", "article", "happening", "current events"],
-        "podcast": ["podcast", "episode", "listen", "show", "audio"],
-        "tasks": ["task", "todo", "chore", "remind", "maintenance", "fix"],
-    }
-
-    agent_names = {a["name"] for a in agents}
-    for agent_name, keywords in keyword_map.items():
-        if agent_name in agent_names and any(kw in msg for kw in keywords):
-            return agent_name
-
-    # No confident match — let the caller fail closed
-    return ""
 
 
 def create_budget_checker(policy: BudgetPolicy, audit: AuditLogger):

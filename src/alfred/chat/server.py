@@ -10,6 +10,7 @@ Routes:
   GET  /            — the chat page (inline HTML/JS, no build step)
   POST /api/chat    — {session_id, message} -> {reply}
   POST /api/chat/stream — same body -> SSE: progress events, then reply or error
+  GET  /api/help    — what Alfred can do, for the intro on an empty chat
   GET  /healthz     — liveness, no auth
 
 Network exposure is out of this module's hands by design — it binds to
@@ -29,6 +30,7 @@ from fastapi.responses import HTMLResponse, StreamingResponse
 from fastapi.security import HTTPBasic, HTTPBasicCredentials
 from pydantic import BaseModel, Field
 
+from alfred.agents.help.agent import help_topics
 from alfred.chat.session import SessionStore
 from alfred.chat.turns import TurnRunner
 
@@ -39,6 +41,13 @@ if TYPE_CHECKING:
 class ChatRequestBody(BaseModel):
     session_id: str = Field(min_length=1, max_length=64)
     message: str = Field(max_length=8_000)
+
+
+class HelpTopicBody(BaseModel):
+    title: str
+    summary: str
+    examples: list[str]
+    not_yet: str
 
 
 class ChatReplyBody(BaseModel):
@@ -92,6 +101,15 @@ def create_chat_app(app: App, username: str, password: str) -> FastAPI:
     @fastapi_app.get("/", response_class=HTMLResponse)
     async def index(_: None = Depends(_require_auth)) -> str:
         return _CHAT_PAGE
+
+    @fastapi_app.get("/api/help", response_model=list[HelpTopicBody])
+    async def intro_topics(_: None = Depends(_require_auth)) -> list[HelpTopicBody]:
+        return [
+            HelpTopicBody(
+                title=i.title, summary=i.summary, examples=list(i.examples), not_yet=i.not_yet
+            )
+            for i in help_topics(app.agent_registry)
+        ]
 
     @fastapi_app.post("/api/chat", response_model=ChatReplyBody)
     async def chat(
@@ -172,10 +190,6 @@ _CHAT_PAGE = """<!doctype html>
     font-weight: 600; font-size: 1.5rem; letter-spacing: -0.01em; margin: 0; color: var(--ink); }
   .wordmark .tag { font-size: 0.72rem; letter-spacing: 0.08em; text-transform: uppercase;
     color: var(--ink-muted); }
-  .status { display: flex; align-items: center; gap: 7px; font-size: 0.78rem;
-    color: var(--ink-muted); }
-  .status .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--sage);
-    box-shadow: 0 0 0 3px var(--sage-tint); }
 
   main { flex: 1; overflow-y: auto; padding: 22px; display: flex; flex-direction: column;
     gap: 16px; }
@@ -206,6 +220,21 @@ _CHAT_PAGE = """<!doctype html>
     animation: blink 0.9s steps(1) infinite; }
   @keyframes blink { 50% { opacity: 0; } }
 
+  .intro { display: flex; flex-direction: column; gap: 18px; }
+  .intro h2 { font-family: "Fraunces", Georgia, serif; font-weight: 600; font-size: 1.25rem;
+    margin: 0; }
+  .intro h3 { font-size: 0.97rem; font-weight: 600; margin: 0 0 2px; }
+  .intro p { margin: 0; font-size: 0.88rem; line-height: 1.45; color: var(--ink-muted); }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0 6px; }
+  .chip { font: inherit; font-size: 0.88rem; text-align: left; line-height: 1.35;
+    padding: 8px 12px; border: 1px solid var(--border); border-radius: 8px;
+    background: var(--cream-raised); color: var(--ink); cursor: pointer; }
+  .chip:hover { border-color: var(--copper); }
+  .chip:focus-visible, .help:focus-visible { outline: 2px solid var(--focus-ring);
+    outline-offset: 2px; }
+  .help { font: inherit; font-size: 0.85rem; padding: 6px 12px; border-radius: 8px;
+    border: 1px solid var(--border); background: none; color: var(--ink); cursor: pointer; }
+
   .error .bubble { border-left-color: #b23b3b; }
 
   footer { flex-shrink: 0; padding: 14px 22px 20px; border-top: 1px solid var(--border); }
@@ -230,7 +259,7 @@ _CHAT_PAGE = """<!doctype html>
 <div id="app">
   <header>
     <div class="wordmark"><h1>Alfred</h1><span class="tag">household</span></div>
-    <div class="status"><span class="dot"></span> online</div>
+    <button class="help" id="help" type="button">What can you do?</button>
   </header>
   <main id="thread" aria-live="polite"></main>
   <footer>
@@ -248,6 +277,49 @@ _CHAT_PAGE = """<!doctype html>
   const form = document.getElementById('composer');
   const input = document.getElementById('input');
   const sendBtn = form.querySelector('button[type="submit"]');
+
+  // Fills the box instead of sending, so an example can be edited first.
+  function useExample(text) {
+    input.value = text;
+    input.focus();
+  }
+
+  function element(tag, className, text) {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text) node.textContent = text;
+    return node;
+  }
+
+  async function showIntro() {
+    let topics;
+    try {
+      const resp = await fetch('/api/help');
+      if (!resp.ok) return;
+      topics = await resp.json();
+    } catch { return; }  // the chat works without the intro
+    if (!topics.length || thread.children.length) return;
+    const intro = element('section', 'intro');
+    const top = element('div');
+    top.append(element('h2', '', 'What can I help with?'),
+      element('p', '', 'Tap an example to edit it, or type in your own words.'));
+    intro.append(top);
+    for (const topic of topics) {
+      const block = element('div');
+      const chips = element('div', 'chips');
+      for (const example of topic.examples) {
+        const chip = element('button', 'chip', example);
+        chip.type = 'button';
+        chip.addEventListener('click', () => useExample(example));
+        chips.append(chip);
+      }
+      block.append(element('h3', '', topic.title), element('p', '', topic.summary));
+      if (topic.examples.length) block.append(chips);
+      if (topic.not_yet) block.append(element('p', '', 'Not yet: ' + topic.not_yet + '.'));
+      intro.append(block);
+    }
+    thread.append(intro);
+  }
 
   function timeNow() {
     return new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
@@ -375,6 +447,12 @@ _CHAT_PAGE = """<!doctype html>
     input.value = '';
     sendMessage(text);
   });
+
+  document.getElementById('help').addEventListener('click', () => {
+    if (!busy) sendMessage('What can you do?');
+  });
+
+  showIntro();
 
   input.addEventListener('keydown', (e) => {
     if (e.key === 'Enter' && !e.shiftKey) {

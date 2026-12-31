@@ -29,7 +29,7 @@ from alfred.agents.curator.sources import (
 )
 from alfred.observability_helpers import llm_span, record_tokens
 from alfred.prompts import load_prompt
-from scaffold.agents.base import AgentBase, AgentContext, AgentResult
+from scaffold.agents.base import AgentBase, AgentContext, AgentHelp, AgentResult
 from scaffold.core.models import TokenUsage
 from scaffold.routing.clients import LiteLLMClient
 
@@ -313,6 +313,11 @@ class CuratorAgent(AgentBase):
     # see _build_triage_agent call below. Bake-off (2026-05-17) showed cloud
     # synthesis produces materially better "Why it matters" framing.
     model = "cloud-default"
+    help_info = AgentHelp(
+        title="Research reading list",
+        summary="A digest of new papers and articles picked for you, emailed every Monday. "
+        "You can ask for one here too, but it takes a few minutes and uses the paid model.",
+    )
 
     def __init__(
         self,

@@ -46,8 +46,12 @@ class LiteLLMClient:
         tools: list[dict] | None = None,
         max_tokens: int = 4096,
         system: str | None = None,
+        json_schema: dict | None = None,
     ) -> LLMResponse:
-        """Send a chat completion through LiteLLM Proxy."""
+        """Send a chat completion through LiteLLM Proxy.
+
+        With `json_schema`, the reply is JSON constrained to that schema.
+        """
         full_messages = list(messages)
         if system:
             full_messages = [{"role": "system", "content": system}, *full_messages]
@@ -57,6 +61,11 @@ class LiteLLMClient:
             "messages": full_messages,
             "max_tokens": max_tokens,
         }
+        if json_schema:
+            kwargs["response_format"] = {
+                "type": "json_schema",
+                "json_schema": {"name": "reply", "schema": json_schema, "strict": True},
+            }
         if tools:
             kwargs["tools"] = self._format_tools(tools)
 

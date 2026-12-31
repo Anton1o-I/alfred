@@ -9,7 +9,7 @@ from opentelemetry import trace
 
 from alfred.agents.tasks.store import ChoreStore
 from alfred.agents.tasks.workflow import build_tasks_graph
-from scaffold.agents.base import AgentBase, AgentContext, AgentResult
+from scaffold.agents.base import AgentBase, AgentContext, AgentHelp, AgentResult
 from scaffold.core.models import TokenUsage
 from scaffold.routing.clients import LiteLLMClient
 from scaffold.storage.database import Database
@@ -24,6 +24,16 @@ class TasksAgent(AgentBase):
     name = "tasks"
     description = "Track recurring household chores, send reminders, mark completions"
     model = "local-default"
+    help_info = AgentHelp(
+        title="Chores and tasks",
+        summary="Keep track of what needs doing, once or on repeat.",
+        examples=("Add a chore to water the plants every Monday", "What chores are open?"),
+        more_examples=(
+            "I watered the plants",
+            "Change watering the plants to Tuesday",
+            "Delete the water plants chore",
+        ),
+    )
 
     def __init__(
         self,

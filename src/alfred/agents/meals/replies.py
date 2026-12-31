@@ -19,8 +19,8 @@ from alfred.agents.meals.schemas import (
 )
 
 UNCLEAR = (
-    "I'm not sure what you'd like. I can save a recipe you type, size it for a number of "
-    "people, remember foods you like or avoid, and keep the shopping list."
+    "With recipes and shopping, I can save a recipe you type, size it for a number of people, "
+    "remember foods you like or avoid, and keep the shopping list. What would you like to do?"
 )
 NOT_AVAILABLE = (
     "I can't do that yet. Weekly plans, photos, links and sending recipes are coming. For now "

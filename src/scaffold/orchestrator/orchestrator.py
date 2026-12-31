@@ -58,6 +58,7 @@ class Orchestrator:
             "user_message": request.user_message,
             "latest_message": request.latest_message or request.user_message,
             "conversation_id": request.conversation_id or "",
+            "previous_agent": request.previous_agent or "",
             "source": request.source,
             "user_id": request.user_id or "",
             "request_id": request.request_id,

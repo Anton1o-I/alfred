@@ -50,7 +50,7 @@ class _GraphAgent(AgentBase):
 
 class _StubLLM:
     async def complete(self, **_: object) -> LLMResponse:
-        return LLMResponse(content="tasks", usage=TokenUsage())
+        return LLMResponse(content='{"agent": "tasks"}', usage=TokenUsage())
 
 
 @pytest.fixture

@@ -19,7 +19,7 @@ from opentelemetry import trace
 from alfred.agents.calendar.google_client import GoogleCalendarClient
 from alfred.agents.calendar.icloud_client import IcloudCalendarClient
 from alfred.agents.calendar.workflow import build_calendar_graph
-from scaffold.agents.base import AgentBase, AgentContext, AgentResult
+from scaffold.agents.base import AgentBase, AgentContext, AgentHelp, AgentResult
 from scaffold.core.models import TokenUsage
 from scaffold.routing.clients import LiteLLMClient
 
@@ -77,6 +77,16 @@ class CalendarAgent(AgentBase):
     name = "calendar"
     description = "Family calendar management, scheduling, and conflict detection"
     model = "local-default"
+    help_info = AgentHelp(
+        title="Calendar",
+        summary="Add, move and cancel events on the family calendar. I warn you about conflicts.",
+        examples=(
+            "Schedule a dentist appointment Tuesday at 3pm",
+            "Move the dentist to Friday at 2",
+        ),
+        more_examples=("Cancel the dentist appointment", "Add piano lessons every Monday at 5pm"),
+        not_yet="showing what's on the calendar",
+    )
 
     def __init__(
         self,

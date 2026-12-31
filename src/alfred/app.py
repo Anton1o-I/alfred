@@ -374,3 +374,8 @@ def _register_agents(
             registry.register(agent, meals_config)
         except Exception as e:
             log.warning("meals_agent_init_failed", error=str(e))
+
+    # Help describes whichever agents were registered above.
+    from alfred.agents.help.agent import HelpAgent
+
+    registry.register(HelpAgent(registry, litellm_client))

@@ -31,6 +31,7 @@ class ChatSession:
     session_id: str
     turns: list[ChatTurn] = field(default_factory=list)
     last_active: datetime = field(default_factory=lambda: datetime.now(UTC))
+    last_agent: str | None = None
     turn_lock: asyncio.Lock = field(default_factory=asyncio.Lock)
 
 

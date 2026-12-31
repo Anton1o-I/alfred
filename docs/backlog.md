@@ -4,6 +4,34 @@ Tracked work items not yet scheduled. Newest at top.
 
 ---
 
+## Ask Alfred what's on the calendar, and for events and tasks together
+
+**Status:** Not started. Found in real use of the chat page, 2026-12-30.
+
+**What happens today:**
+- "What's happening tomorrow?" is understood as `action=query`, but
+  `route_after_intent` in `src/alfred/agents/calendar/workflow.py` sends it to
+  `mark_unsupported`.
+- Listing chores works on its own ("what chores are open?").
+- "List my tasks and events" goes to the calendar only, because the
+  orchestrator picks one agent per message.
+
+**What to build:**
+- A calendar `query` branch: read a date range from the message (tomorrow,
+  this week, Friday), fetch with the existing `list_all_family_events`, and
+  reply grouped by day. Include searches such as "when is the dentist?".
+- A combined "what's going on today?" answer. `routines/morning_briefing.py`
+  already gathers both, so reuse it instead of calling two agents.
+
+**Acceptance:**
+- "What's on tomorrow?", "what's this week look like?" and "when is the
+  dentist?" answer correctly, including when there are no events.
+- "What do I have today?" shows events and chores together.
+- Scenarios added to `tests/scenarios/`, and `not_yet` removed from the
+  calendar agent's `help_info`.
+
+---
+
 ## Verify the curator-triage decision-model repos before running either
 
 **Status:** Blocked on manual verification — can't be done from inside a

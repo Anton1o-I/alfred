@@ -63,11 +63,13 @@ class TurnRunner:
             request = AgentRequest(
                 user_message=compose_prompt(session, message),
                 latest_message=message,
+                previous_agent=session.last_agent,
                 source=RequestSource.CHAT,
                 conversation_id=session_id,
             )
             log.info("chat_message_received", session_id=session_id[:8])
             response = await self._app.orchestrator.handle(request, on_progress=on_progress)
+            session.last_agent = response.agent_name or session.last_agent
             reply = for_chat(response.message)
             # Store the raw exchange; the prompt is composed fresh each turn.
             await self._store.append(session_id, "user", message)

@@ -40,6 +40,17 @@ class AgentContext:
     metadata: dict[str, Any] = field(default_factory=dict)
 
 
+@dataclass(frozen=True)
+class AgentHelp:
+    """What an agent tells people about itself. Examples must really work."""
+
+    title: str
+    summary: str
+    examples: tuple[str, ...] = ()  # the few to show first
+    more_examples: tuple[str, ...] = ()
+    not_yet: str = ""  # what people may expect but can't do
+
+
 class AgentBase(ABC):
     """Base class for all agents.
 
@@ -51,6 +62,7 @@ class AgentBase(ABC):
     name: str
     description: str
     model: str = "local-default"  # LiteLLM model alias
+    help_info: AgentHelp | None = None
 
     @abstractmethod
     async def run(

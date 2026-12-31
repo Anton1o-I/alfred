@@ -46,6 +46,8 @@ class AgentRequest(BaseModel):
     user_message: str
     # The newest message alone, when `user_message` also carries earlier turns.
     latest_message: str | None = None
+    # The agent that wrote the last reply in this conversation.
+    previous_agent: str | None = None
     user_id: str | None = None
     conversation_id: str | None = None
     metadata: dict[str, Any] = {}

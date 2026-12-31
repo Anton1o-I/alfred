@@ -16,7 +16,7 @@ from alfred.agents.meals.mcp_server import create_meals_server
 from alfred.agents.meals.outcomes import Outcome
 from alfred.agents.meals.recipes import DraftStore
 from alfred.agents.meals.workflow import build_meals_graph
-from scaffold.agents.base import AgentBase, AgentContext, AgentResult
+from scaffold.agents.base import AgentBase, AgentContext, AgentHelp, AgentResult
 from scaffold.core.models import TokenUsage
 
 if TYPE_CHECKING:
@@ -38,6 +38,22 @@ class MealsAgent(AgentBase):
         "including groceries, coffee and cleaning supplies"
     )
     model = MODEL_NAME
+    help_info = AgentHelp(
+        title="Recipes and shopping",
+        summary="Save recipes you type loosely, size them for a crowd, and run the shopping list.",
+        examples=(
+            "Save this recipe: 2 lbs chicken thighs, a glug of oil, some cumin. Sear and serve",
+            "Add milk and eggs to the shopping list",
+        ),
+        more_examples=(
+            "What do we need to buy?",
+            "Show me all my recipes",
+            "Make the tacos for a party of 12",
+            "Add the tacos to the shopping list",
+            "Sam is allergic to walnuts",
+        ),
+        not_yet="weekly meal plans, recipe photos or links, and emailing recipes",
+    )
 
     def __init__(self, db: Database, litellm_client: LiteLLMClient, config: MealsConfig) -> None:
         self._graph = build_meals_graph(
