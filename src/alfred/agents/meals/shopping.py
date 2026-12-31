@@ -13,6 +13,7 @@ if TYPE_CHECKING:
     from scaffold.storage.database import Database
 
 _NEVER_BOUGHT = frozenset({"water", "ice", "warm water", "cold water", "hot water"})
+_DOZEN = "dozen"
 _SECTION_ORDER = list(Section)
 
 
@@ -27,8 +28,10 @@ class ShoppingList:
         values = ", ".join(["(?, ?, ?, ?, ?)"] * len(items))
         params: list[object] = []
         for i in items:
-            unit = normalize_unit(i.unit)
-            params += [item_key(i.item), i.quantity, unit, i.section.value, recipe_id]
+            quantity, unit = i.quantity, normalize_unit(i.unit)
+            if unit == _DOZEN:
+                quantity, unit = (quantity or 1) * 12, ""
+            params += [item_key(i.item), quantity, unit, i.section.value, recipe_id]
         await self._db.execute(
             "INSERT INTO shopping_items (item, quantity, unit, section, recipe_id) "
             f"VALUES {values}",

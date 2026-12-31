@@ -127,3 +127,8 @@ def test_match_title() -> None:
     assert len(match_title("chicken", saved)) == 2
     assert match_title("lasagna", saved) == []
     assert match_title("", saved) == []
+
+
+async def test_dozens_are_counted_out(call: Any) -> None:
+    await call("add_items", items=[{"item": "eggs", "quantity": 2, "unit": "dozen"}])
+    assert [x["text"] for x in await call("get_shopping_list")] == ["24 egg"]
