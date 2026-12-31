@@ -25,7 +25,7 @@ import structlog
 from fastapi import BackgroundTasks, FastAPI, Header, HTTPException, status
 from pydantic import BaseModel
 
-from scaffold.scheduler.registry import RoutineNotFoundError
+from scaffold.scheduler.registry import RoutineBusyError, RoutineNotFoundError
 
 if TYPE_CHECKING:
     from scaffold.app_protocol import AppProtocol
@@ -132,6 +132,8 @@ async def _run_routine_safely(
     try:
         await app.routine_registry.dispatch(app, name, mode)
         log.info("routine_completed", name=name, mode=mode)
+    except RoutineBusyError:
+        log.warning("routine_skipped_busy", name=name, mode=mode)
     except RoutineNotFoundError as e:
         log.error("routine_dispatch_not_found", name=name, mode=mode, error=str(e))
     except Exception as e:  # noqa: BLE001

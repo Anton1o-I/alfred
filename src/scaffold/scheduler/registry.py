@@ -31,6 +31,10 @@ class RoutineNotFoundError(KeyError):
     """Raised when a trigger names a routine that wasn't registered."""
 
 
+class RoutineBusyError(RuntimeError):
+    """Raised when a routine is triggered while its last run is still going."""
+
+
 class RoutineRegistry:
     """Name → callable lookup for scheduled / triggered routines.
 
@@ -44,6 +48,7 @@ class RoutineRegistry:
     def __init__(self) -> None:
         self._routines: dict[str, RoutineFn] = {}
         self._mode_tables: dict[str, dict[str, ModeRoutineFn]] = {}
+        self._running: set[tuple[str, str | None]] = set()
 
     def register(self, name: str, fn: RoutineFn) -> None:
         if name in self._routines or name in self._mode_tables:
@@ -79,8 +84,20 @@ class RoutineRegistry:
         """Run the routine registered for `name`. Returns whatever it returns.
 
         Raises `RoutineNotFoundError` if `name` is unknown or if a
-        mode-bearing routine is invoked without a (valid) mode.
+        mode-bearing routine is invoked without a (valid) mode, and
+        `RoutineBusyError` if the same routine and mode is already running
+        in this process. Two inbox polls at once would answer an email twice.
         """
+        key = (name, mode if name in self._mode_tables else None)
+        if key in self._running:
+            raise RoutineBusyError(f"Routine '{name}' (mode {mode}) is still running")
+        self._running.add(key)
+        try:
+            return await self._run(app, name, mode)
+        finally:
+            self._running.discard(key)
+
+    async def _run(self, app: AppProtocol, name: str, mode: str | None) -> dict | None:
         if name in self._routines:
             if mode:
                 log.warning(

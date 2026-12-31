@@ -57,6 +57,9 @@ services:
       - N8N_HOST=127.0.0.1
       - N8N_PORT=5678
       - N8N_PROTOCOL=http
+      # Cron times run in this zone. Without it n8n assumes New York.
+      - GENERIC_TIMEZONE=${N8N_TIMEZONE:?set N8N_TIMEZONE in .env, for example UTC}
+      - TZ=${N8N_TIMEZONE}
       # Loopback-only over plain HTTP, so the cookie's Secure flag would block login.
       # Keep false until a TLS-terminating reverse proxy is in front of n8n.
       - N8N_SECURE_COOKIE=false

@@ -73,14 +73,24 @@ cleanup commit.
 
 ## Workflow inventory
 
-| File | Routine | Cron | Mode |
-|---|---|---|---|
-| `alfred-weekly-preview.json` | briefing | `0 18 * * 0` (Sun 18:00) | weekly |
-| _TODO_ | briefing | `0 5 * * *`  (daily 05:00) | morning |
-| _TODO_ | briefing | `0 19 * * *` (daily 19:00) | daily |
-| _TODO_ | curator  | `0 4 * * 1`  (Mon 04:00) | — |
-| _TODO_ | inbox    | `* * * * *`  (every min) | — |
+| File | Routine | Cron | Mode | `settings.yaml` task |
+|---|---|---|---|---|
+| `alfred-inbox-poll.json` | inbox | `* * * * *` (every min) | none | `inbox_poll` |
+| `alfred-morning-briefing.json` | briefing | `0 5 * * *` (daily 05:00) | morning | `morning_briefing` |
+| `alfred-daily-briefing.json` | briefing | `0 19 * * *` (daily 19:00) | daily | `daily_briefing` |
+| `alfred-weekly-preview.json` | briefing | `0 18 * * 0` (Sun 18:00) | weekly | `weekly_preview` |
+| `alfred-weekly-research-curator.json` | curator | `0 4 * * 1` (Mon 04:00) | none | `weekly_research_curator` |
 
-Build the rest in the UI using `alfred-weekly-preview.json` as the
-template. Once each is wired, **Workflow → ⋮ → Download** the JSON and
-drop it next to this README so the repo stays the source of truth.
+`tests/scheduler/test_n8n_workflows.py` checks these files against
+`config/settings.yaml`.
+
+## Good to know
+
+- Times run in `N8N_TIMEZONE` from `.env`. After changing it, recreate the
+  container: `docker compose up -d n8n`.
+- A green run in n8n means the job started. Whether it worked is in
+  `journalctl -u alfred-server` (`routine_completed` or `routine_failed`).
+- If a job is still running when it is triggered again, the second trigger is
+  skipped and logged as `routine_skipped_busy`. This only covers
+  `alfred-server`. It can't see jobs run by `alfred-scheduler`, so never leave
+  the same job on in both.
