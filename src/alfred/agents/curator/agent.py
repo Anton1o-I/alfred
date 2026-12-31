@@ -14,8 +14,6 @@ import yaml
 from opentelemetry import trace
 from pydantic import BaseModel, Field
 from pydantic_ai import Agent
-from pydantic_ai.models.openai import OpenAIChatModel
-from pydantic_ai.providers.openai import OpenAIProvider
 
 from alfred.agents.curator.render import (
     render_comparison,
@@ -32,6 +30,7 @@ from alfred.prompts import load_prompt
 from scaffold.agents.base import AgentBase, AgentContext, AgentHelp, AgentResult
 from scaffold.core.models import TokenUsage
 from scaffold.routing.clients import LiteLLMClient
+from scaffold.routing.typed_models import chat_model
 
 log = structlog.get_logger()
 _tracer = trace.get_tracer("alfred.curator.agent")
@@ -133,16 +132,6 @@ class SynthesisOutput(BaseModel):
 # ── Pydantic AI agent builders ───────────────────────────────
 
 
-def _build_provider(litellm_client: LiteLLMClient, model_name: str) -> OpenAIChatModel:
-    return OpenAIChatModel(
-        model_name=model_name,
-        provider=OpenAIProvider(
-            base_url=f"{litellm_client.base_url}/v1",
-            api_key=litellm_client._api_key,
-        ),
-    )
-
-
 def _build_triage_agent(
     litellm_client: LiteLLMClient,
     model_name: str,
@@ -150,7 +139,7 @@ def _build_triage_agent(
 ) -> tuple[Agent[None, TriageBatchOutput], str]:
     """Build the batched triage agent. Returns (agent, prompt_fqn) for audit logging."""
     prompt = load_prompt("curator.triage", version=prompt_version)
-    model = _build_provider(litellm_client, model_name)
+    model = chat_model(litellm_client, model_name)
     agent = Agent(
         model=model,
         output_type=TriageBatchOutput,
@@ -166,7 +155,7 @@ def _build_synthesis_agent(
 ) -> tuple[Agent[None, SynthesisOutput], str]:
     """Build the synthesis agent. Returns (agent, prompt_fqn) for audit logging."""
     prompt = load_prompt("curator.synthesis", version=prompt_version)
-    model = _build_provider(litellm_client, model_name)
+    model = chat_model(litellm_client, model_name)
     agent = Agent(
         model=model,
         output_type=SynthesisOutput,

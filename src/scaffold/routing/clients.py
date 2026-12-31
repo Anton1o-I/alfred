@@ -6,9 +6,10 @@ import os
 
 import httpx
 import structlog
-from openai import AsyncOpenAI
+from openai import AsyncOpenAI, DefaultAsyncHttpxClient
 
 from scaffold.core.models import LLMResponse, TokenUsage, ToolCall
+from scaffold.routing.request_watch import log_if_rate_limited, warn_if_large
 
 log = structlog.get_logger()
 
@@ -37,7 +38,18 @@ class LiteLLMClient:
         self._client = AsyncOpenAI(
             base_url=f"{self.base_url}/v1",
             api_key=self._api_key,
+            # The gateway decides what to retry. Retrying here too would
+            # multiply its attempts, which is how a 429 turns into a pile-up.
+            max_retries=0,
+            http_client=DefaultAsyncHttpxClient(
+                event_hooks={"request": [warn_if_large], "response": [log_if_rate_limited]}
+            ),
         )
+
+    @property
+    def openai(self) -> AsyncOpenAI:
+        """The underlying client, for libraries that take one directly."""
+        return self._client
 
     async def complete(
         self,

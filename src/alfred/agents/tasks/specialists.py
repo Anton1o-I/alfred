@@ -27,8 +27,6 @@ from typing import TYPE_CHECKING, Any
 import structlog
 from pydantic import BaseModel
 from pydantic_ai import Agent
-from pydantic_ai.models.openai import OpenAIChatModel
-from pydantic_ai.providers.openai import OpenAIProvider
 
 from alfred.agents.tasks.prompts import SPECIALIST_SYSTEM_PROMPT
 from alfred.agents.tasks.schemas import (
@@ -39,6 +37,7 @@ from alfred.agents.tasks.schemas import (
     TargetMatch,
     TargetReference,
 )
+from scaffold.routing.typed_models import chat_model
 
 if TYPE_CHECKING:
     from scaffold.routing.clients import LiteLLMClient
@@ -61,13 +60,7 @@ def _build_agent[T: BaseModel](
     output_type: type[T],
 ) -> Agent:
     """Construct a Pydantic AI typed-output agent backed by LiteLLM."""
-    model = OpenAIChatModel(
-        model_name=model_name,
-        provider=OpenAIProvider(
-            base_url=f"{litellm_client.base_url}/v1",
-            api_key=litellm_client._api_key,  # noqa: SLF001 — no public accessor yet
-        ),
-    )
+    model = chat_model(litellm_client, model_name)
     return Agent(
         model=model,
         output_type=output_type,

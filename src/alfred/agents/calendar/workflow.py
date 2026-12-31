@@ -46,12 +46,11 @@ from langgraph.graph import END, StateGraph
 from opentelemetry import trace
 from pydantic import BaseModel, Field
 from pydantic_ai import Agent
-from pydantic_ai.models.openai import OpenAIChatModel
-from pydantic_ai.providers.openai import OpenAIProvider
 
 from alfred.agents.calendar.icloud_client import EventPatch
 from alfred.agents.calendar.outcomes import Outcome
 from alfred.agents.calendar.replies import build_reply_pair
+from scaffold.routing.typed_models import chat_model
 
 if TYPE_CHECKING:
     from alfred.agents.calendar.google_client import GoogleCalendarClient
@@ -562,13 +561,7 @@ def _make_specialist(
     can confuse the typed-output parser. Other models (Qwen 2.5, Sonnet)
     ignore the directive harmlessly.
     """
-    model = OpenAIChatModel(
-        model_name=model_name,
-        provider=OpenAIProvider(
-            base_url=f"{litellm_client.base_url}/v1",
-            api_key=litellm_client._api_key,  # noqa: SLF001
-        ),
-    )
+    model = chat_model(litellm_client, model_name)
     return Agent(
         model=model,
         output_type=output_type,

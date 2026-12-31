@@ -6,11 +6,10 @@ from typing import TYPE_CHECKING, Any
 
 from pydantic import BaseModel, ConfigDict
 from pydantic_ai import Agent, NativeOutput
-from pydantic_ai.models.openai import OpenAIChatModel
-from pydantic_ai.providers.openai import OpenAIProvider
 from pydantic_ai.usage import RunUsage
 
 from alfred.prompts.registry import load_prompt
+from scaffold.routing.typed_models import chat_model
 
 if TYPE_CHECKING:
     from scaffold.routing.clients import LiteLLMClient
@@ -38,13 +37,7 @@ class TypedPrompt[T: BaseModel]:
 
     def __init__(self, client: LiteLLMClient, prompt_id: str, output_type: type[T]) -> None:
         self._agent = Agent(
-            model=OpenAIChatModel(
-                model_name=MODEL_NAME,
-                provider=OpenAIProvider(
-                    base_url=f"{client.base_url}/v1",
-                    api_key=client._api_key,  # noqa: SLF001 — no public accessor yet
-                ),
-            ),
+            model=chat_model(client, MODEL_NAME),
             # Constrains the reply to the schema. With the default (tool) mode the
             # local model sometimes calls a tool named after a meals action.
             output_type=NativeOutput(output_type),

@@ -19,8 +19,8 @@ from zoneinfo import ZoneInfo
 
 import structlog
 from pydantic_ai import Agent
-from pydantic_ai.models.openai import OpenAIChatModel
-from pydantic_ai.providers.openai import OpenAIProvider
+
+from scaffold.routing.typed_models import chat_model
 
 if TYPE_CHECKING:
     from alfred.app import App
@@ -35,13 +35,7 @@ _FONT_STACK = (
 
 
 def _make_narrative_agent(litellm_client, output_type: type, model_name: str) -> Agent:
-    model = OpenAIChatModel(
-        model_name=model_name,
-        provider=OpenAIProvider(
-            base_url=f"{litellm_client.base_url}/v1",
-            api_key=litellm_client._api_key,  # noqa: SLF001
-        ),
-    )
+    model = chat_model(litellm_client, model_name)
     return Agent(model=model, output_type=output_type)
 
 
