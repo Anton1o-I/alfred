@@ -16,7 +16,6 @@ from typing import TYPE_CHECKING
 from pydantic import BaseModel, Field
 
 from alfred.agents.meals.household import HouseholdRules, find_conflicts
-from alfred.agents.meals.llm import ModelReply, TypedPrompt
 from alfred.agents.meals.quantities import (
     NUMBER_WORDS,
     Amount,
@@ -26,6 +25,8 @@ from alfred.agents.meals.quantities import (
     singular,
 )
 from alfred.agents.meals.schemas import Ingredient, RecipeDraft, Section
+from alfred.prompts import load_prompt
+from scaffold.routing.typed_models import ModelReply, TypedPrompt
 
 if TYPE_CHECKING:
     from scaffold.routing.clients import LiteLLMClient
@@ -198,9 +199,11 @@ def keep_requested(revision: Revision, draft: RecipeDraft, request: str) -> Revi
 class RecipeInterpreter:
     def __init__(self, client: LiteLLMClient, rules: HouseholdRules) -> None:
         self._rules = rules
-        self._outline = TypedPrompt(client, "meals.outline", Outline)
-        self._ingredients = TypedPrompt(client, "meals.ingredients", ParsedIngredients)
-        self._revise = TypedPrompt(client, "meals.revise", Revision)
+        self._outline = TypedPrompt(client, load_prompt("meals.outline").body, Outline)
+        self._ingredients = TypedPrompt(
+            client, load_prompt("meals.ingredients").body, ParsedIngredients
+        )
+        self._revise = TypedPrompt(client, load_prompt("meals.revise").body, Revision)
 
     async def interpret(self, text: str) -> RecipeDraft:
         outline = await self._outline.run(text)

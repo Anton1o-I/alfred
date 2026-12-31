@@ -189,7 +189,6 @@ src/alfred/agents/meals/
     workflow.py       graph, and one handler per action
     mcp_server.py     tool definitions over the modules below
     interpret.py      words to draft; checks on what the model returns
-    llm.py            typed calls to the local model
     recipes.py        saved recipes, drafts
     household.py      preferences, serving rules, vague words, allergy check
     shopping.py       the shopping list

@@ -11,13 +11,13 @@ from pydantic_ai.usage import RunUsage
 from alfred.agents.meals import replies
 from alfred.agents.meals.household import HouseholdRules, MealsConfig
 from alfred.agents.meals.interpret import RecipeInterpreter
-from alfred.agents.meals.llm import MODEL_NAME
 from alfred.agents.meals.mcp_server import create_meals_server
 from alfred.agents.meals.outcomes import Outcome
 from alfred.agents.meals.recipes import DraftStore
 from alfred.agents.meals.workflow import build_meals_graph
 from scaffold.agents.base import AgentBase, AgentContext, AgentHelp, AgentResult
 from scaffold.core.models import TokenUsage
+from scaffold.routing.typed_models import LOCAL_MODEL
 
 if TYPE_CHECKING:
     from scaffold.routing.clients import LiteLLMClient
@@ -37,7 +37,7 @@ class MealsAgent(AgentBase):
         "shopping list: anything we need, are out of, are running low on, or just bought, "
         "including groceries, coffee and cleaning supplies"
     )
-    model = MODEL_NAME
+    model = LOCAL_MODEL
     help_info = AgentHelp(
         title="Recipes and shopping",
         summary="Save recipes you type loosely, size them for a crowd, and run the shopping list.",
@@ -88,10 +88,10 @@ class MealsAgent(AgentBase):
             span.set_attribute("alfred.outcome", outcome)
         return AgentResult(
             message=reply,
-            data={"model": MODEL_NAME, "outcome": outcome},
+            data={"model": LOCAL_MODEL, "outcome": outcome},
             usage=TokenUsage(
                 provider="litellm",
-                model=MODEL_NAME,
+                model=LOCAL_MODEL,
                 input_tokens=usage.input_tokens,
                 output_tokens=usage.output_tokens,
             ),

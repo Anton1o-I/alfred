@@ -23,7 +23,6 @@ from pydantic_ai.usage import RunUsage
 from alfred.agents.meals import replies
 from alfred.agents.meals.household import find_conflicts
 from alfred.agents.meals.interpret import RecipeInterpreter
-from alfred.agents.meals.llm import ModelReply, TypedPrompt
 from alfred.agents.meals.outcomes import MealAction, Outcome
 from alfred.agents.meals.recipes import DraftStore, match_title
 from alfred.agents.meals.schemas import (
@@ -37,6 +36,8 @@ from alfred.agents.meals.schemas import (
     ShoppingItem,
     ShoppingLine,
 )
+from alfred.prompts import load_prompt
+from scaffold.routing.typed_models import ModelReply, TypedPrompt
 
 if TYPE_CHECKING:
     from langgraph.graph.state import CompiledStateGraph
@@ -287,7 +288,7 @@ def build_meals_graph(
 ) -> CompiledStateGraph:
     tools = MealsTools(server)
     handlers = CommandHandlers(tools, drafts)
-    understand_prompt = TypedPrompt(client, "meals.understand", MealCommand)
+    understand_prompt = TypedPrompt(client, load_prompt("meals.understand").body, MealCommand)
 
     async def understand(state: MealsState) -> dict[str, Any]:
         saved = await tools.call(list[RecipeSummary], "find_recipes")
