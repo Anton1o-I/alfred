@@ -2,8 +2,8 @@
 n8n routine-trigger API (`scaffold/http/server.py`).
 
 Deliberately kept separate: the trigger API's trust boundary is "n8n,
-shared machine token"; this one's is "a family member, over Tailscale,
-HTTP Basic." Merging them onto one port would widen what the trigger
+shared machine token"; this one's is "a family member, identified by
+Tailscale." Merging them onto one port would widen what the trigger
 API exposes once this is reachable over Tailscale, for no benefit.
 
 Routes:
@@ -17,17 +17,20 @@ Network exposure is out of this module's hands by design — it binds to
 127.0.0.1 like everything else on the box (see cli/main.py's
 `chat-serve` command); reaching it from another device is a `tailscale
 serve` concern, not an application one.
+
+There is no login of our own. Tailscale Serve sets `Tailscale-User-Login`
+on each request and discards any value the client sent, so the header can be
+trusted only while this app is reachable solely through Serve. Binding wider
+than loopback would let anyone claim to be anyone.
 """
 
 from __future__ import annotations
 
-import secrets
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Collection
 from typing import TYPE_CHECKING
 
-from fastapi import Depends, FastAPI, HTTPException, status
+from fastapi import Depends, FastAPI, HTTPException, Request, status
 from fastapi.responses import HTMLResponse, StreamingResponse
-from fastapi.security import HTTPBasic, HTTPBasicCredentials
 from pydantic import BaseModel, Field
 
 from alfred.agents.help.agent import help_topics
@@ -36,6 +39,8 @@ from alfred.chat.turns import TurnRunner
 
 if TYPE_CHECKING:
     from alfred.app import App
+
+LOGIN_HEADER = "Tailscale-User-Login"
 
 
 class ChatRequestBody(BaseModel):
@@ -61,31 +66,28 @@ def _clean_message(body: ChatRequestBody) -> str:
     return message
 
 
-def create_chat_app(app: App, username: str, password: str) -> FastAPI:
+def parse_logins(raw: str) -> frozenset[str]:
+    """Split a comma-separated list of Tailscale logins, ignoring case and blanks."""
+    return frozenset(login.strip().lower() for login in raw.split(",") if login.strip())
+
+
+def create_chat_app(app: App, allowed_logins: Collection[str]) -> FastAPI:
     """Build the chat FastAPI app bound to an already-wired Alfred App."""
-    if not username or not password:
+    if not allowed_logins:
         raise ValueError(
-            "create_chat_app requires non-empty username/password; set "
-            "ALFRED_CHAT_USER and ALFRED_CHAT_PASSWORD in .env"
+            "create_chat_app requires at least one allowed login; set "
+            "ALFRED_CHAT_ALLOWED_LOGINS in .env"
         )
 
-    security = HTTPBasic()
     store = SessionStore()
     turns = TurnRunner(app, store)
 
-    def _require_auth(
-        credentials: HTTPBasicCredentials = Depends(security),  # noqa: B008 — idiomatic FastAPI
-    ) -> None:
-        # secrets.compare_digest — a plain == leaks timing information
-        # proportional to how many leading characters matched, which is
-        # exactly the kind of oracle you don't want on a login check.
-        valid_user = secrets.compare_digest(credentials.username.encode(), username.encode())
-        valid_pass = secrets.compare_digest(credentials.password.encode(), password.encode())
-        if not (valid_user and valid_pass):
+    def _require_member(request: Request) -> None:
+        login = request.headers.get(LOGIN_HEADER, "").strip().lower()
+        if login not in allowed_logins:
             raise HTTPException(
-                status_code=status.HTTP_401_UNAUTHORIZED,
-                detail="invalid credentials",
-                headers={"WWW-Authenticate": "Basic"},
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="This Tailscale account is not on Alfred's allowed list.",
             )
 
     fastapi_app = FastAPI(
@@ -99,11 +101,11 @@ def create_chat_app(app: App, username: str, password: str) -> FastAPI:
         return {"status": "ok", "active_sessions": store.active_session_count()}
 
     @fastapi_app.get("/", response_class=HTMLResponse)
-    async def index(_: None = Depends(_require_auth)) -> str:
+    async def index(_: None = Depends(_require_member)) -> str:
         return _CHAT_PAGE
 
     @fastapi_app.get("/api/help", response_model=list[HelpTopicBody])
-    async def intro_topics(_: None = Depends(_require_auth)) -> list[HelpTopicBody]:
+    async def intro_topics(_: None = Depends(_require_member)) -> list[HelpTopicBody]:
         return [
             HelpTopicBody(
                 title=i.title, summary=i.summary, examples=list(i.examples), not_yet=i.not_yet
@@ -114,14 +116,14 @@ def create_chat_app(app: App, username: str, password: str) -> FastAPI:
     @fastapi_app.post("/api/chat", response_model=ChatReplyBody)
     async def chat(
         body: ChatRequestBody,
-        _: None = Depends(_require_auth),
+        _: None = Depends(_require_member),
     ) -> ChatReplyBody:
         return ChatReplyBody(reply=await turns.run(body.session_id, _clean_message(body)))
 
     @fastapi_app.post("/api/chat/stream")
     async def chat_stream(
         body: ChatRequestBody,
-        _: None = Depends(_require_auth),
+        _: None = Depends(_require_member),
     ) -> StreamingResponse:
         message = _clean_message(body)
 

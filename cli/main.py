@@ -447,15 +447,13 @@ async def _run_chat_serve(host: str, port: int) -> None:
 
     import uvicorn
 
-    from alfred.chat.server import create_chat_app
+    from alfred.chat.server import create_chat_app, parse_logins
 
-    username = os.environ.get("ALFRED_CHAT_USER", "").strip()
-    password = os.environ.get("ALFRED_CHAT_PASSWORD", "").strip()
-    if not username or not password:
+    allowed_logins = parse_logins(os.environ.get("ALFRED_CHAT_ALLOWED_LOGINS", ""))
+    if not allowed_logins:
         click.echo(
-            "ERROR: ALFRED_CHAT_USER / ALFRED_CHAT_PASSWORD are not set. "
-            "Add both to .env before running `alfred chat-serve` "
-            "(generate a password with `openssl rand -hex 24`).",
+            "ERROR: ALFRED_CHAT_ALLOWED_LOGINS is not set. Add the Tailscale logins "
+            "allowed to use the chat to .env, separated by commas.",
             err=True,
         )
         raise SystemExit(1)
@@ -463,7 +461,7 @@ async def _run_chat_serve(host: str, port: int) -> None:
     # Chat promises that nothing said outlives the session, so its traces
     # carry timings and token counts but no prompts or replies.
     app = await _get_app(capture_trace_content=False)
-    fastapi_app = create_chat_app(app, username=username, password=password)
+    fastapi_app = create_chat_app(app, allowed_logins)
     config = uvicorn.Config(
         fastapi_app,
         host=host,

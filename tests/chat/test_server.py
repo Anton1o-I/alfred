@@ -7,7 +7,6 @@ against a stub App that only carries what create_chat_app touches
 
 from __future__ import annotations
 
-import base64
 import json
 from dataclasses import dataclass, field
 
@@ -15,7 +14,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from alfred.agents.help.agent import HelpAgent
-from alfred.chat.server import create_chat_app
+from alfred.chat.server import LOGIN_HEADER, create_chat_app, parse_logins
 from scaffold.agents.base import AgentBase, AgentContext, AgentHelp, AgentResult
 from scaffold.agents.registry import AgentRegistry
 from scaffold.core.constants import AgentStatus, RequestSource
@@ -46,9 +45,11 @@ class _StubApp:
     agent_registry: AgentRegistry = field(default_factory=AgentRegistry)
 
 
-def _basic_auth_header(username: str, password: str) -> dict[str, str]:
-    token = base64.b64encode(f"{username}:{password}".encode()).decode()
-    return {"Authorization": f"Basic {token}"}
+MEMBER = "member@example.com"
+
+
+def _as(login: str) -> dict[str, str]:
+    return {LOGIN_HEADER: login}
 
 
 @pytest.fixture
@@ -58,41 +59,46 @@ def orchestrator() -> _StubOrchestrator:
 
 @pytest.fixture
 def client(orchestrator: _StubOrchestrator) -> TestClient:
-    app = create_chat_app(_StubApp(orchestrator=orchestrator), username="ant", password="s3cret")
+    app = create_chat_app(_StubApp(orchestrator=orchestrator), {MEMBER})
     return TestClient(app, raise_server_exceptions=False)
 
 
-def test_create_app_requires_username_and_password() -> None:
-    with pytest.raises(ValueError, match="username/password"):
-        create_chat_app(_StubApp(orchestrator=_StubOrchestrator()), username="", password="x")
+def test_create_app_requires_an_allowed_login() -> None:
+    with pytest.raises(ValueError, match="ALFRED_CHAT_ALLOWED_LOGINS"):
+        create_chat_app(_StubApp(orchestrator=_StubOrchestrator()), parse_logins(" , "))
 
 
-def test_healthz_requires_no_auth(client: TestClient) -> None:
+def test_parse_logins_ignores_case_and_blanks() -> None:
+    assert parse_logins(" A@Example.com, ,b@example.com,") == {"a@example.com", "b@example.com"}
+
+
+def test_healthz_is_open(client: TestClient) -> None:
     r = client.get("/healthz")
     assert r.status_code == 200
     assert r.json()["status"] == "ok"
 
 
-def test_index_requires_auth(client: TestClient) -> None:
-    assert client.get("/").status_code == 401
-    assert client.get("/", headers=_basic_auth_header("ant", "wrong")).status_code == 401
+def test_index_requires_member(client: TestClient) -> None:
+    assert client.get("/").status_code == 403
+    assert client.get("/", headers=_as("stranger@example.com")).status_code == 403
+    assert client.get("/", headers=_as("")).status_code == 403
 
 
-def test_index_with_correct_auth(client: TestClient) -> None:
-    r = client.get("/", headers=_basic_auth_header("ant", "s3cret"))
+def test_index_loads_for_member(client: TestClient) -> None:
+    r = client.get("/", headers=_as(MEMBER))
     assert r.status_code == 200
     assert "Alfred" in r.text
 
 
-def test_chat_requires_auth(client: TestClient) -> None:
+def test_chat_requires_member(client: TestClient) -> None:
     r = client.post("/api/chat", json={"session_id": "s1", "message": "hi"})
-    assert r.status_code == 401
+    assert r.status_code == 403
 
 
 def test_chat_empty_message_rejected(client: TestClient) -> None:
     r = client.post(
         "/api/chat",
-        headers=_basic_auth_header("ant", "s3cret"),
+        headers=_as(MEMBER),
         json={"session_id": "s1", "message": "   "},
     )
     assert r.status_code == 400
@@ -103,7 +109,7 @@ def test_chat_round_trip_uses_chat_source(
 ) -> None:
     r = client.post(
         "/api/chat",
-        headers=_basic_auth_header("ant", "s3cret"),
+        headers=_as(MEMBER),
         json={"session_id": "s1", "message": "add a chore to walk the dog"},
     )
     assert r.status_code == 200
@@ -118,12 +124,12 @@ def test_second_message_in_same_session_includes_prior_turns(
 ) -> None:
     client.post(
         "/api/chat",
-        headers=_basic_auth_header("ant", "s3cret"),
+        headers=_as(MEMBER),
         json={"session_id": "s1", "message": "add a dentist appointment"},
     )
     client.post(
         "/api/chat",
-        headers=_basic_auth_header("ant", "s3cret"),
+        headers=_as(MEMBER),
         json={"session_id": "s1", "message": "Tuesday at 3pm"},
     )
     assert [r.previous_agent for r in orchestrator.received] == [None, "calendar"]
@@ -138,40 +144,54 @@ def test_different_session_id_has_no_prior_context(
 ) -> None:
     client.post(
         "/api/chat",
-        headers=_basic_auth_header("ant", "s3cret"),
+        headers=_as(MEMBER),
         json={"session_id": "s1", "message": "add a dentist appointment"},
     )
     client.post(
         "/api/chat",
-        headers=_basic_auth_header("ant", "s3cret"),
+        headers=_as(MEMBER),
         json={"session_id": "s2", "message": "Tuesday at 3pm"},
     )
     second_prompt = orchestrator.received[-1].user_message
     assert second_prompt == "Tuesday at 3pm"  # no history folded in — different session
 
 
-def test_non_ascii_credentials_are_rejected_not_a_500(client: TestClient) -> None:
-    assert client.get("/", headers=_basic_auth_header("ant", "señor")).status_code == 401
+def test_login_match_ignores_case(client: TestClient) -> None:
+    assert client.get("/", headers=_as(MEMBER.upper())).status_code == 200
+
+
+def test_cross_site_form_post_is_rejected(
+    client: TestClient, orchestrator: _StubOrchestrator
+) -> None:
+    # Serve identifies the browser, not the page. Another site can send this
+    # without a CORS preflight, so it must not reach the orchestrator.
+    r = client.post(
+        "/api/chat",
+        headers=_as(MEMBER) | {"Content-Type": "text/plain"},
+        content='{"session_id": "s1", "message": "hi"}',
+    )
+    assert r.status_code == 422
+    assert not orchestrator.received
 
 
 def test_oversized_message_rejected(client: TestClient) -> None:
     r = client.post(
         "/api/chat",
-        headers=_basic_auth_header("ant", "s3cret"),
+        headers=_as(MEMBER),
         json={"session_id": "s1", "message": "x" * 8_001},
     )
     assert r.status_code == 422
 
 
-def test_stream_requires_auth(client: TestClient) -> None:
+def test_stream_requires_member(client: TestClient) -> None:
     r = client.post("/api/chat/stream", json={"session_id": "s1", "message": "hi"})
-    assert r.status_code == 401
+    assert r.status_code == 403
 
 
 def test_stream_empty_message_rejected(client: TestClient) -> None:
     r = client.post(
         "/api/chat/stream",
-        headers=_basic_auth_header("ant", "s3cret"),
+        headers=_as(MEMBER),
         json={"session_id": "s1", "message": "  "},
     )
     assert r.status_code == 400
@@ -180,7 +200,7 @@ def test_stream_empty_message_rejected(client: TestClient) -> None:
 def test_stream_sends_reply_as_sse(client: TestClient) -> None:
     r = client.post(
         "/api/chat/stream",
-        headers=_basic_auth_header("ant", "s3cret"),
+        headers=_as(MEMBER),
         json={"session_id": "s1", "message": "line one\n\nline two"},
     )
     assert r.headers["content-type"].startswith("text/event-stream")
@@ -191,13 +211,13 @@ def test_stream_sends_reply_as_sse(client: TestClient) -> None:
     assert event == {"type": "reply", "text": "echo: line one\n\nline two"}
 
 
-def test_help_requires_auth_and_lists_only_agents_with_help() -> None:
+def test_help_requires_member_and_lists_only_agents_with_help() -> None:
     app = _StubApp(orchestrator=_StubOrchestrator())
     app.agent_registry.register(HelpAgent(app.agent_registry, None))  # has no help of its own
     app.agent_registry.register(_ChoresAgent())
-    client = TestClient(create_chat_app(app, username="ant", password="s3cret"))
-    assert client.get("/api/help").status_code == 401
-    topics = client.get("/api/help", headers=_basic_auth_header("ant", "s3cret")).json()
+    client = TestClient(create_chat_app(app, {MEMBER}))
+    assert client.get("/api/help").status_code == 403
+    topics = client.get("/api/help", headers=_as(MEMBER)).json()
     assert [t["title"] for t in topics] == ["Chores"]
     assert topics[0]["examples"] == ["What chores are open?"]
 
