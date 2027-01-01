@@ -147,44 +147,46 @@ _CHAT_PAGE = """<!doctype html>
 <style>
   @import url('https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=Karla:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap');
 
+  /* Atino's website palette. The site has no dark mode; dark uses its green ramp. */
   :root {
-    --cream: #f6f1e6;
-    --cream-raised: #fbf8f1;
-    --sage: #6b7a5c;
-    --sage-tint: #e2e7da;
-    --sage-text: #44523a;
-    --copper: #b1662f;
-    --copper-deep: #8c4f23;
-    --ink: #332c22;
-    --ink-muted: #6b6151;
-    --border: #e3d9c4;
-    --focus-ring: #8c4f23;
+    --ground: #f5efe0;
+    --raised: #ffffff;
+    --accent: #3d6849;
+    --accent-deep: #2d4a34;
+    --on-accent: #ffffff;
+    --gold: #d4a853;
+    --user-bg: #2d4a34;
+    --user-text: #f5efe0;
+    --ink: #1b2a1e;
+    --ink-muted: #55554e;
+    --border: #eae3d2;
+    --error: #c45b4a;
   }
 
   @media (prefers-color-scheme: dark) {
     :root:not([data-theme="light"]) {
-      --cream: #211d17; --cream-raised: #2b2620; --sage: #9faf8c;
-      --sage-tint: #333a2c; --sage-text: #c7d4b8; --copper: #d98a4e;
-      --copper-deep: #f0a564; --ink: #ede6d6; --ink-muted: #b8ad98;
-      --border: #3c3529; --focus-ring: #d98a4e;
+      --ground: #0f1a12; --raised: #1b2a1e; --accent: #8fbd7e;
+      --accent-deep: #c2d9b8; --on-accent: #0f1a12; --gold: #d4a853;
+      --user-bg: #2d4a34; --user-text: #e8f0e5; --ink: #f5efe0;
+      --ink-muted: #a9b8a4; --border: #2d4a34; --error: #e08170;
     }
   }
   :root[data-theme="dark"] {
-    --cream: #211d17; --cream-raised: #2b2620; --sage: #9faf8c;
-    --sage-tint: #333a2c; --sage-text: #c7d4b8; --copper: #d98a4e;
-    --copper-deep: #f0a564; --ink: #ede6d6; --ink-muted: #b8ad98;
-    --border: #3c3529; --focus-ring: #d98a4e;
+    --ground: #0f1a12; --raised: #1b2a1e; --accent: #8fbd7e;
+    --accent-deep: #c2d9b8; --on-accent: #0f1a12; --gold: #d4a853;
+    --user-bg: #2d4a34; --user-text: #e8f0e5; --ink: #f5efe0;
+    --ink-muted: #a9b8a4; --border: #2d4a34; --error: #e08170;
   }
 
   * { box-sizing: border-box; }
-  html, body { height: 100%; margin: 0; background: var(--cream); color: var(--ink);
+  html, body { height: 100%; margin: 0; background: var(--ground); color: var(--ink);
     font-family: "Karla", system-ui, sans-serif; }
 
   #app { display: flex; flex-direction: column; height: 100dvh; max-width: 640px;
-    margin: 0 auto; background: var(--cream); }
+    margin: 0 auto; background: var(--ground); }
 
   header { display: flex; align-items: center; justify-content: space-between; gap: 12px;
-    padding: 18px 22px; border-bottom: 2px solid var(--copper); flex-shrink: 0; }
+    padding: 18px 22px; border-bottom: 2px solid var(--gold); flex-shrink: 0; }
   .wordmark { display: flex; align-items: baseline; gap: 9px; }
   .wordmark h1 { font-family: "Fraunces", Georgia, serif; font-optical-sizing: auto;
     font-weight: 600; font-size: 1.5rem; letter-spacing: -0.01em; margin: 0; color: var(--ink); }
@@ -198,16 +200,16 @@ _CHAT_PAGE = """<!doctype html>
   .row.alfred { align-self: flex-start; align-items: flex-start; }
   .bubble { padding: 11px 15px; font-size: 0.97rem; line-height: 1.48; text-wrap: pretty;
     white-space: pre-wrap; overflow-wrap: anywhere; }
-  .row.user .bubble { background: var(--sage-tint); color: var(--sage-text);
+  .row.user .bubble { background: var(--user-bg); color: var(--user-text);
     border-radius: 10px 10px 2px 10px; }
-  .row.alfred .bubble { background: var(--cream-raised); border: 1px solid var(--border);
-    border-left: 3px solid var(--copper); border-radius: 2px 10px 10px 10px; }
+  .row.alfred .bubble { background: var(--raised); border: 1px solid var(--border);
+    border-left: 3px solid var(--gold); border-radius: 2px 10px 10px 10px; }
   .meta { font-family: "IBM Plex Mono", ui-monospace, monospace; font-size: 0.68rem;
     letter-spacing: 0.02em; color: var(--ink-muted); padding: 0 4px; }
 
   .thinking { display: inline-flex; align-items: center; gap: 4px; }
   .bubble.thinking { padding: 14px 15px; }
-  .thinking span { width: 5px; height: 5px; border-radius: 50%; background: var(--copper);
+  .thinking span { width: 5px; height: 5px; border-radius: 50%; background: var(--gold);
     opacity: 0.35; animation: pulse 1.1s infinite ease-in-out; }
   .thinking span:nth-child(2) { animation-delay: 0.15s; }
   .thinking span:nth-child(3) { animation-delay: 0.3s; }
@@ -215,7 +217,7 @@ _CHAT_PAGE = """<!doctype html>
     0%, 80%, 100% { opacity: 0.25; transform: scale(0.85); }
     40% { opacity: 1; transform: scale(1); }
   }
-  .cursor { display: inline-block; width: 2px; height: 1em; background: var(--copper);
+  .cursor { display: inline-block; width: 2px; height: 1em; background: var(--gold);
     margin-left: 1px; vertical-align: text-bottom;
     animation: blink 0.9s steps(1) infinite; }
   @keyframes blink { 50% { opacity: 0; } }
@@ -228,28 +230,29 @@ _CHAT_PAGE = """<!doctype html>
   .chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0 6px; }
   .chip { font: inherit; font-size: 0.88rem; text-align: left; line-height: 1.35;
     padding: 8px 12px; border: 1px solid var(--border); border-radius: 8px;
-    background: var(--cream-raised); color: var(--ink); cursor: pointer; }
-  .chip:hover { border-color: var(--copper); }
-  .chip:focus-visible, .help:focus-visible { outline: 2px solid var(--focus-ring);
+    background: var(--raised); color: var(--ink); cursor: pointer; }
+  .chip:hover { border-color: var(--accent); }
+  .chip:focus-visible, .help:focus-visible { outline: 2px solid var(--accent);
     outline-offset: 2px; }
   .help { font: inherit; font-size: 0.85rem; padding: 6px 12px; border-radius: 8px;
     border: 1px solid var(--border); background: none; color: var(--ink); cursor: pointer; }
 
-  .error .bubble { border-left-color: #b23b3b; }
+  .row.error .bubble { border-left-color: var(--error); }
 
   footer { flex-shrink: 0; padding: 14px 22px 20px; border-top: 1px solid var(--border); }
   form { display: flex; gap: 10px; align-items: flex-end; }
   textarea { flex: 1; resize: none; border: 1px solid var(--border); border-radius: 8px;
-    background: var(--cream-raised); color: var(--ink); font-family: "Karla", system-ui, sans-serif;
+    background: var(--raised); color: var(--ink); font-family: "Karla", system-ui, sans-serif;
     font-size: 0.95rem; padding: 10px 13px; line-height: 1.4; max-height: 120px;
     field-sizing: content; }
-  textarea:focus { outline: 2px solid var(--focus-ring); outline-offset: 1px; }
+  textarea::placeholder { color: var(--ink-muted); opacity: 1; }
+  textarea:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
   button[type="submit"] { width: 42px; height: 42px; border-radius: 50%; border: none;
-    background: var(--copper); color: var(--cream-raised); font-size: 1.1rem; cursor: pointer;
+    background: var(--accent); color: var(--on-accent); font-size: 1.1rem; cursor: pointer;
     flex-shrink: 0; transition: background 0.15s ease; }
-  button[type="submit"]:hover { background: var(--copper-deep); }
+  button[type="submit"]:hover { background: var(--accent-deep); }
   button[type="submit"]:disabled { opacity: 0.5; cursor: default; }
-  button[type="submit"]:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+  button[type="submit"]:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   .hint { margin: 8px 2px 0; font-size: 0.72rem; color: var(--ink-muted); }
 
   @media (prefers-reduced-motion: reduce) { .thinking span, .cursor { animation: none; } }
