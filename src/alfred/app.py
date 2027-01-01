@@ -416,7 +416,10 @@ def _register_agents(
             from alfred.agents.meals.household import MealsConfig
 
             agent = MealsAgent(
-                db=db, litellm_client=litellm_client, config=MealsConfig.load(config_dir)
+                db=db,
+                litellm_client=litellm_client,
+                config=MealsConfig.load(config_dir),
+                allowed_tools=meals_config.allowed_tools,
             )
             registry.register(agent, meals_config)
         except Exception as e:

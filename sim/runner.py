@@ -24,17 +24,23 @@ from pathlib import Path
 from typing import Any
 from zoneinfo import ZoneInfo
 
+import httpx
 import structlog
 import yaml
 
 from alfred.agents.calendar.agent import CalendarAgent, CalendarConfig
 from alfred.agents.meals.agent import MealsAgent
-from alfred.agents.meals.household import MealsConfig
+from alfred.agents.meals.household import HouseholdRules, MealsConfig
+from alfred.agents.meals.page_recipe import PageRecipe, parse_recipe
+from alfred.agents.meals.recipes import RecipeBook
+from alfred.agents.meals.schemas import Preference, RecipeDraft, ShoppingItem
+from alfred.agents.meals.shopping import ShoppingList
 from alfred.agents.tasks.agent import TasksAgent
 from alfred.agents.tasks.store import ChoreStore
 from alfred.app import chore_lookup
 from alfred.chat.session import ChatSession, ChatTurn, compose_prompt
 from scaffold.agents.base import AgentContext
+from scaffold.integrations.web_page import fetch_page
 from scaffold.routing.clients import LiteLLMClient
 from scaffold.storage.database import Database
 from sim.in_memory_calendar import InMemoryCalendarClient
@@ -56,8 +62,13 @@ class Scenario:
     initial_chores: list[dict[str, Any]] = field(default_factory=list)
     initial_completions: list[dict[str, Any]] = field(default_factory=list)
     expect: dict[str, Any] = field(default_factory=dict)
-    # Meals scenarios are conversations: each turn is {say, outcome?, contains?, excludes?}.
+    # Meals scenarios are conversations. Each turn is {say} plus any of: outcome, contains,
+    # excludes, any_of, saved (exact titles), listed, unlisted (shopping items).
     turns: list[dict[str, Any]] = field(default_factory=list)
+    pages: dict[str, str] = field(default_factory=dict)  # link -> HTML
+    saved_recipes: list[dict[str, Any]] = field(default_factory=list)
+    preferences: list[dict[str, Any]] = field(default_factory=list)
+    shopping_list: list[str] = field(default_factory=list)
 
 
 @dataclass
@@ -94,6 +105,10 @@ def load_scenarios(path: Path) -> list[Scenario]:
                     initial_chores=entry.get("initial_chores") or [],
                     initial_completions=entry.get("initial_completions") or [],
                     turns=entry.get("turns") or [],
+                    pages=entry.get("pages") or {},
+                    saved_recipes=entry.get("saved_recipes") or [],
+                    preferences=entry.get("preferences") or [],
+                    shopping_list=entry.get("shopping_list") or [],
                     expect=entry.get("expect") or {},
                 )
             )
@@ -139,8 +154,9 @@ async def run_scenarios(
                 failures = await _check_task_expectations(sc, result, db)
             elif sc.kind == "meals":
                 db = await _make_in_memory_db(sc)
-                meals = MealsAgent(db, litellm_client, MealsConfig.load(Path("config")))
-                result, failures = await _run_meals_conversation(sc, meals)
+                await _seed_meals(db, sc)
+                meals = make_meals_agent(db, litellm_client, sc.pages)
+                result, failures = await _run_meals_conversation(sc, meals, db)
             else:
                 client = InMemoryCalendarClient(
                     calendar_name="Alfred", timezone=timezone
@@ -205,7 +221,65 @@ async def run_scenarios(
     return results
 
 
-async def _run_meals_conversation(sc: Scenario, agent: MealsAgent) -> tuple[Any, list[str]]:
+def make_meals_agent(
+    db: Database, litellm_client: LiteLLMClient, pages: dict[str, str] | None = None
+) -> MealsAgent:
+    """The meals agent with the tools the real config allows. Links open `pages`, never the web."""
+
+    async def read_page(url: str) -> PageRecipe:
+        if url not in (pages or {}):
+            # Goes as far as the address check. The simulator never downloads anything.
+            await fetch_page(url, transport=httpx.MockTransport(lambda _: httpx.Response(404)))
+        return parse_recipe(pages[url], url)
+
+    agents = yaml.safe_load(Path("config/agents.yaml").read_text())
+    return MealsAgent(
+        db,
+        litellm_client,
+        MealsConfig.load(Path("config")),
+        agents["meals"]["allowed_tools"],
+        read_page,
+    )
+
+
+async def _seed_meals(db: Database, sc: Scenario) -> None:
+    book, rules = RecipeBook(db), HouseholdRules(db, MealsConfig.load(Path("config")))
+    for recipe in sc.saved_recipes:
+        await book.save(RecipeDraft(**recipe))
+    for preference in sc.preferences:
+        await rules.set_preference(Preference(**preference))
+    await ShoppingList(db, rules).add([ShoppingItem(item=i) for i in sc.shopping_list])
+
+
+async def _check_meals_state(turn: dict[str, Any], db: Database) -> list[str]:
+    """Compare the database with what the turn should have left behind."""
+    problems = []
+    if "saved" in turn:
+        titles = sorted(r.title for r in await RecipeBook(db).find())
+        if titles != sorted(turn["saved"]):
+            problems.append(f"saved recipes are {titles}, wanted {sorted(turn['saved'])}")
+    rows = await db.fetch_all("SELECT item FROM shopping_items WHERE checked_at IS NULL")
+    items = ", ".join(r["item"] for r in rows)
+    missing = [i for i in turn.get("listed", []) if i not in items]
+    problems += [f"{i!r} isn't on the list ({items})" for i in missing]
+    problems += [f"{i!r} is on the list" for i in turn.get("unlisted", []) if i in items]
+    return problems
+
+
+async def _tools_used(db: Database, context: AgentContext) -> str:
+    """The turn's action log, to explain a failure."""
+    rows = await db.fetch_all(
+        "SELECT tool, arguments, status, summary FROM agent_actions WHERE request_id = ?",
+        (context.request_id,),
+    )
+    return "\n".join(
+        f"  > {r['tool']} {r['arguments']} {r['status']}: {r['summary']}" for r in rows
+    )
+
+
+async def _run_meals_conversation(
+    sc: Scenario, agent: MealsAgent, db: Database
+) -> tuple[Any, list[str]]:
     """Play the turns through the same prompt composition the chat page uses."""
     session = ChatSession(session_id=sc.name)
     failures: list[str] = []
@@ -213,19 +287,26 @@ async def _run_meals_conversation(sc: Scenario, agent: MealsAgent) -> tuple[Any,
     for number, turn in enumerate(sc.turns, start=1):
         say = turn["say"].strip()
         context = AgentContext(
-            source="simulation", latest_message=say, conversation_id=session.session_id
-        )
+            source="simulation", latest_message=say, conversation_id=session.session_id,
+            request_id=f"turn-{number}",
+        )  # fmt: skip
         result = await agent.run(compose_prompt(session, say), context)
         session.turns += [ChatTurn("user", say), ChatTurn("assistant", result.message)]
         reply = result.message.lower()
         outcome = result.data["outcome"]
         problems = [f"missing {t!r}" for t in turn.get("contains", []) if t.lower() not in reply]
         problems += [f"has {t!r}" for t in turn.get("excludes", []) if t.lower() in reply]
+        any_of = turn.get("any_of", [])
+        if any_of and not any(t.lower() in reply for t in any_of):
+            problems.append(f"has none of {any_of}")
+        problems += await _check_meals_state(turn, db)
+        if outcome == "error" and "outcome" not in turn:
+            problems.append("stopped partway")
         if turn.get("outcome", outcome) != outcome:
             problems.append(f"outcome {outcome}, wanted {turn['outcome']}")
         if problems:
             what = f"turn {number} ({say[:40]!r}): {'; '.join(problems)}"
-            failures.append(f"{what}\n{result.message}")
+            failures.append(f"{what}\n{result.message}\n{await _tools_used(db, context)}")
     return result, failures
 
 

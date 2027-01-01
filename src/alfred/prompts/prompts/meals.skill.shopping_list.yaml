@@ -1,0 +1,14 @@
+id: meals.skill.shopping_list
+description: Skill, the household shopping list.
+model_compatibility: [local-strong]
+versions:
+  - version: "1.0"
+    status: active
+    author: alfred
+    created: "2026-12-31"
+    changelog: Initial version.
+    body: |
+      - "We need / are out of / are low on X": add_items. "Got / bought / already have X": check_items. "Take X off the list": remove_items. One message can need more than one of these.
+      - Leave an item's quantity empty unless the user gave one.
+      - To show the list, call get_shopping_list with show_user true. It is then on the user's screen, so don't repeat it.
+      - For a saved recipe's ingredients, call add_recipe_to_list with its id from find_recipes. Pass the number of people or the occasion if given. A draft has to be saved first.

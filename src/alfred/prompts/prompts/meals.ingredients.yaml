@@ -1,6 +1,6 @@
 id: meals.ingredients
 description: Turns ingredient phrases into item, amount and store section, estimating vague amounts.
-model_compatibility: [local-default]
+model_compatibility: [local-strong]
 versions:
   - version: "1.0"
     status: active

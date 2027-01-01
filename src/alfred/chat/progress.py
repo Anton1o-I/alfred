@@ -45,8 +45,9 @@ AGENT_STEPS: dict[str, dict[str, str]] = {
         "render_pending_summary": "Looking through the chores…",
     },
     "meals": {
-        "interpret_recipe": "Writing up the recipe…",
-        "revise_recipe": "Making that change…",
+        "read_requests": "Working out what you asked for…",
+        "work": "Working on it…",
+        "debrief": "Checking what got done…",
     },
 }
 

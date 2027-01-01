@@ -15,6 +15,7 @@ if TYPE_CHECKING:
     from scaffold.storage.database import Database
 
 HOME_OCCASION = "home"
+PARTY_OCCASION = "party"
 
 # Foods that belong to a commonly avoided group. Name matching can't see
 # inside a product, so this helps but does not replace reading labels.

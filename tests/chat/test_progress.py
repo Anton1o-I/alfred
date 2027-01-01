@@ -18,7 +18,7 @@ from scaffold.routing.clients import LiteLLMClient
 def _nodes(agent: str) -> set[str]:
     client = LiteLLMClient(base_url="http://localhost:1", api_key="unused")
     if agent == "meals":
-        meals = MealsAgent(SimpleNamespace(), client, MealsConfig(serving_rules=[]))
+        meals = MealsAgent(SimpleNamespace(), client, MealsConfig(serving_rules=[]), [])
         return set(meals._graph.get_graph().nodes)
     common = {"timezone_name": "UTC", "litellm_client": client, "model_name": "local-default"}
     if agent == "calendar":

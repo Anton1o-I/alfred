@@ -1,6 +1,6 @@
 id: meals.outline
 description: Splits a recipe written any way into title, ingredient phrases and steps, in the cook's own words.
-model_compatibility: [local-default]
+model_compatibility: [local-strong]
 versions:
   - version: "1.0"
     status: active

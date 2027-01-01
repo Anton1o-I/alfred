@@ -25,11 +25,28 @@ curator:
 meals:
   description: "Recipes, food preferences, serving sizes and the shopping list"
   enabled: true
+  # Enforced: the agent can't see or call a tool that isn't listed here.
   allowed_tools:
-    - recipes_read
-    - recipes_write
-    - shopping_list_read
-    - shopping_list_write
+    - load_skill
+    - find_recipes
+    - import_recipe
+    - draft_typed_recipe
+    - change_draft
+    - save_draft
+    - discard_draft
+    - read_recipe
+    - change_saved_recipe
+    - set_favorite
+    - delete_recipe
+    - get_shopping_list
+    - add_items
+    - add_recipe_to_list
+    - check_items
+    - remove_items
+    - list_food_rules
+    - set_preference
+    - remove_preference
+    - set_serving_rule
   model_preference: "local"
   timeout_seconds: 60
   max_retries: 3

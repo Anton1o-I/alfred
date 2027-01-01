@@ -1,6 +1,6 @@
 id: meals.revise
 description: Turns a requested correction into specific changes to a numbered recipe.
-model_compatibility: [local-default]
+model_compatibility: [local-strong]
 versions:
   - version: "1.0"
     status: active

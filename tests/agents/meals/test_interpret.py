@@ -9,6 +9,7 @@ import pytest
 from alfred.agents.meals.household import HouseholdRules, MealsConfig, find_conflicts
 from alfred.agents.meals.interpret import (
     IngredientChange,
+    NotInMessageError,
     Outline,
     ParsedIngredient,
     ParsedIngredients,
@@ -19,6 +20,7 @@ from alfred.agents.meals.interpret import (
     split_phrase,
     to_ingredient,
 )
+from alfred.agents.meals.page_recipe import PageRecipe
 from alfred.agents.meals.schemas import Ingredient, Preference, PreferenceKind, RecipeDraft
 from scaffold.routing.clients import LiteLLMClient
 from scaffold.storage.database import Database
@@ -77,17 +79,22 @@ async def test_lost_steps_are_recovered(interpreter: RecipeInterpreter) -> None:
     assert draft.steps == ["Boil gently until tender, then rest."]
 
 
-async def test_invented_ingredient_is_flagged(interpreter: RecipeInterpreter) -> None:
-    interpreter._outline = _Canned(
-        Outline(title="Rice", ingredients=["1 cup rice", "1 tsp saffron"], steps=["Boil"])
-    )
+async def test_invented_ingredients_are_refused(interpreter: RecipeInterpreter) -> None:
+    invented = Outline(title="Rice", ingredients=["1 cup rice", "1 tsp saffron"], steps=["Boil"])
+    interpreter._outline = _Canned(invented, invented)
+    with pytest.raises(NotInMessageError):
+        await interpreter.interpret("Rice. 1 cup rice. Boil")
+
+
+async def test_a_page_keeps_its_own_lines(interpreter: RecipeInterpreter) -> None:
+    line = "½ teaspoon salt, 1 pinch sugar"
+    page = PageRecipe(title="Rice", servings=4, minutes=None, ingredients=[line], steps=[])
     interpreter._ingredients = _Canned(
-        ParsedIngredients(
-            ingredients=[ParsedIngredient(item="rice"), ParsedIngredient(item="saffron")]
-        )
+        ParsedIngredients(ingredients=[ParsedIngredient(item="salt", quantity=9, unit="cup")])
     )
-    draft = await interpreter.interpret("Rice. 1 cup rice. Boil")
-    assert any("saffron" in w for w in draft.warnings)
+    draft = await interpreter.from_page(page, "https://example.com")
+    assert [(i.original, i.quantity, i.unit) for i in draft.ingredients] == [(line, 0.5, "tsp")]
+    assert draft.warnings == ["The page didn't list any cooking steps."]
 
 
 async def test_wrong_ingredient_count_is_retried_one_by_one(

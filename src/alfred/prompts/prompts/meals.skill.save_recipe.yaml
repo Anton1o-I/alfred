@@ -1,0 +1,17 @@
+id: meals.skill.save_recipe
+description: Skill, bring in, correct and save a recipe.
+model_compatibility: [local-strong]
+versions:
+  - version: "1.0"
+    status: active
+    author: alfred
+    created: "2026-12-31"
+    changelog: Initial version.
+    body: |
+      1. The message has a link: call import_recipe with that link. It has a typed recipe: call draft_typed_recipe.
+         If the tool fails, tell the user what it said. Never write a recipe from memory.
+      2. To change the draft, call change_draft once. It reads every correction in the newest message, so the draft has to exist first. This covers amounts, ingredients, steps, the title, and how many it serves.
+      3. The draft is shown to the user automatically. Don't repeat it. Ask if they want it saved.
+      4. When the user has seen the draft and agrees, call save_draft. If they asked for something else to happen once it's saved, such as adding it to the shopping list, do that next.
+      5. If they don't want it, call discard_draft.
+      To only answer a question about a linked recipe, import it, read the result and answer.

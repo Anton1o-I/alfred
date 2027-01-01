@@ -1,0 +1,15 @@
+id: meals.skill.food_rules
+description: Skill, allergies, likes, dislikes and serving sizes.
+model_compatibility: [local-strong]
+versions:
+  - version: "1.0"
+    status: active
+    author: alfred
+    created: "2026-12-31"
+    changelog: Initial version.
+    body: |
+      - set_preference when the user states an allergy or a food someone avoids, dislikes or likes. Fill person only if a name is given. "I" or "we" leaves it empty.
+      - remove_preference when one no longer applies.
+      - set_serving_rule changes pounds of protein per person for an occasion, or how many people usually eat. The occasions are home and party unless the user names another. Convert ounces to pounds. "At least" means is_minimum is true.
+      - list_food_rules before judging whether a recipe suits someone. To show the rules, pass show_user true. They are then on the user's screen, so don't repeat them.
+      - After saving an allergy, tell the user you only see ingredient names, so they should keep checking labels.

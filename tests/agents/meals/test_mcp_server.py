@@ -131,4 +131,5 @@ def test_match_title() -> None:
 
 async def test_dozens_are_counted_out(call: Any) -> None:
     await call("add_items", items=[{"item": "eggs", "quantity": 2, "unit": "dozen"}])
-    assert [x["text"] for x in await call("get_shopping_list")] == ["24 egg"]
+    await call("add_items", items=[{"item": "rolls", "quantity": 24, "unit": "dozen"}])
+    assert [x["text"] for x in await call("get_shopping_list")] == ["24 egg", "24 roll"]

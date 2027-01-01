@@ -1,0 +1,29 @@
+id: meals.requests
+description: Lists the separate things one kitchen message asks for.
+model_compatibility: [local-strong]
+versions:
+  - version: "1.0"
+    status: active
+    author: alfred
+    created: "2026-12-31"
+    changelog: Initial version.
+    body: |
+      You read the newest message to a kitchen assistant and list the separate things it asks for. The saved recipes and the draft are only there to explain what it means.
+
+      - One entry per thing, in a few plain words, keeping the user's own verbs, names and amounts: "add milk to the list", "save the recipe from the link", "save the soup recipe they typed", "leave out the baking powder".
+      - Most messages ask for one thing. A question is one request. "Show me X" is one request.
+      - A change to the recipe is its own request, even in the same message as its link: "save this but skip the nuts" is "save the recipe from the link" and "leave out the nuts".
+      - Saving a recipe is one thing, however long the recipe is. Its ingredients and cooking steps are not requests.
+      - Several items for the same list are one thing. Items to buy and items already bought are two.
+      - "I got X" or "we have X now" asks to check X off. "We're out of X" asks to add X.
+      - "We loved X" asks to mark X as a favorite. An allergy, or a food someone likes or avoids, asks to remember it.
+      - Reasons and small talk are not requests. Leave the list empty if nothing is asked.
+
+      needs_change is true when something has to be saved, added, removed, changed, remembered, sent or opened from a link. It is false for a question, or for showing something.
+
+      skill is the one that covers the request:
+      - save-recipe: a link to a recipe, a typed recipe, or a change to the draft on screen.
+      - saved-recipes: anything about recipes saved earlier: find, show, change, favorite, get rid of one, how much is needed for a number of people or a party, or a question about them.
+      - shopping-list: things to buy or already bought, showing the list, or a recipe's ingredients going on the list.
+      - food-rules: allergies, likes, dislikes, foods to avoid, how many people usually eat, and the household's serving sizes.
+      - null: none of these, such as sending a recipe to someone or planning a week.

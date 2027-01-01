@@ -15,6 +15,7 @@ from fastmcp import FastMCP
 
 from alfred.agents.meals.household import HouseholdRules, MealsConfig
 from alfred.agents.meals.interpret import RecipeInterpreter
+from alfred.agents.meals.page_recipe import read_recipe_page
 from alfred.agents.meals.recipes import RecipeBook
 from alfred.agents.meals.schemas import (
     Preference,
@@ -64,6 +65,11 @@ def _add_recipe_tools(
         """Turn a recipe written any way, including vague amounts, into a structured
         draft. Nothing is saved. Check `warnings` and `estimated` amounts."""
         return await interpreter.interpret(text)
+
+    @server.tool(annotations=_READ_ONLY)
+    async def import_recipe(url: str) -> RecipeDraft:
+        """Read the recipe a public web page publishes into a draft. Nothing is saved."""
+        return await interpreter.from_page(await read_recipe_page(url), url)
 
     @server.tool
     async def save_recipe(draft: RecipeDraft) -> Recipe:

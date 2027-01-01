@@ -6,6 +6,8 @@ from enum import StrEnum
 
 from pydantic import BaseModel, Field
 
+from scaffold.routing.typed_models import ModelReply
+
 
 class Section(StrEnum):
     """Store sections, in the order the shopping list shows them."""
@@ -88,6 +90,10 @@ class ShoppingItem(BaseModel):
     quantity: float | None = Field(default=None, ge=0)
     unit: str = ""
     section: Section = Section.OTHER
+
+
+class NeededItem(ModelReply, ShoppingItem):
+    """An item as the model fills it in, with the store section mandatory."""
 
 
 class ShoppingLine(ShoppingItem):

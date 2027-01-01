@@ -41,6 +41,7 @@ dependencies = [
     "imap-tools>=1.7",
     # .env loading for CLI invocations
     "python-dotenv>=1.0",
+    "recipe-scrapers>=15.15.1",
 ]
 
 [project.optional-dependencies]

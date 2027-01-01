@@ -16,6 +16,7 @@ from typing import TYPE_CHECKING
 from pydantic import BaseModel, Field
 
 from alfred.agents.meals.household import HouseholdRules, find_conflicts
+from alfred.agents.meals.page_recipe import PageRecipe
 from alfred.agents.meals.quantities import (
     NUMBER_WORDS,
     Amount,
@@ -30,6 +31,9 @@ from scaffold.routing.typed_models import ModelReply, TypedPrompt
 
 if TYPE_CHECKING:
     from scaffold.routing.clients import LiteLLMClient
+
+# Alfred keeps one local model loaded at a time, so every meals step uses this one.
+MEALS_MODEL = "local-strong"
 
 # Keeps each model call well inside the local model's 8k-token window.
 _BATCH_SIZE = 10
@@ -46,6 +50,10 @@ _REQUEST_WORDS = frozenset(
      "with", "then", "here", "is", "s", "ingredients", "directions", "instructions", "steps",
      "method", "serves", "servings", "makes", "feeds", "minutes", "total"}
 )  # fmt: skip
+
+
+class NotInMessageError(Exception):
+    """The message doesn't contain the recipe the model says it does."""
 
 
 class Outline(ModelReply):
@@ -91,6 +99,12 @@ class LearnedAmount(BaseModel):
     word: str
     quantity: float
     unit: str
+
+
+def servings_answer(draft: RecipeDraft, message: str) -> int | None:
+    """The number in a bare answer to "How many does it serve?"."""
+    answer = _SERVINGS_ANSWER_RE.match(message)
+    return int(answer[1]) or None if draft.servings is None and answer else None
 
 
 def _words(text: str) -> list[str]:
@@ -196,22 +210,24 @@ def keep_requested(revision: Revision, draft: RecipeDraft, request: str) -> Revi
     )
 
 
+def _title_case(title: str) -> str:
+    """Capitalize a title typed all in lower case. Any other stays as it is."""
+    return " ".join(w[:1].upper() + w[1:] for w in title.split()) if title.islower() else title
+
+
 class RecipeInterpreter:
     def __init__(self, client: LiteLLMClient, rules: HouseholdRules) -> None:
         self._rules = rules
-        self._outline = TypedPrompt(client, load_prompt("meals.outline").body, Outline)
+        self._outline = TypedPrompt(client, load_prompt("meals.outline").body, Outline, MEALS_MODEL)
         self._ingredients = TypedPrompt(
-            client, load_prompt("meals.ingredients").body, ParsedIngredients
+            client, load_prompt("meals.ingredients").body, ParsedIngredients, MEALS_MODEL
         )
-        self._revise = TypedPrompt(client, load_prompt("meals.revise").body, Revision)
+        self._revise = TypedPrompt(client, load_prompt("meals.revise").body, Revision, MEALS_MODEL)
 
     async def interpret(self, text: str) -> RecipeDraft:
-        outline = await self._outline.run(text)
-        warnings = [
-            f'I couldn\'t find "{phrase}" in what you wrote.'
-            for phrase in outline.ingredients
-            if not is_quoted(phrase, text)
-        ]
+        """Raises NotInMessageError instead of returning ingredients nobody wrote."""
+        outline = await self._quoted_outline(text)
+        warnings = []
         leftovers = leftover_text(text, [outline.title, *outline.ingredients, *outline.steps])
         steps = [s.strip() for s in outline.steps if s.strip()]
         if not steps and leftovers:
@@ -221,7 +237,7 @@ class RecipeInterpreter:
         warnings += [f'I left out "{part}".' for part in leftovers]
 
         draft = RecipeDraft(
-            title=outline.title.strip(),
+            title=_title_case(outline.title.strip()),
             servings=outline.servings or None,
             minutes=outline.minutes or None,
             ingredients=await self._read_ingredients(outline.title, outline.ingredients),
@@ -231,15 +247,37 @@ class RecipeInterpreter:
         )
         return await self._with_conflicts(draft)
 
+    async def _quoted_outline(self, text: str) -> Outline:
+        # The model sometimes rewords a line, so it gets a second try.
+        for _ in range(2):
+            outline = await self._outline.run(text)
+            if outline.ingredients and all(is_quoted(i, text) for i in outline.ingredients):
+                return outline
+        raise NotInMessageError(
+            "I couldn't find a full recipe in that message. Send a link, or type the ingredients."
+        )
+
+    async def from_page(self, page: PageRecipe, url: str) -> RecipeDraft:
+        """A draft from a web page. Its lines are kept as the page has them."""
+        draft = RecipeDraft(
+            title=page.title,
+            servings=page.servings,
+            minutes=page.minutes,
+            ingredients=await self._read_lines(page.title, page.ingredients),
+            steps=page.steps,
+            source_text=url,
+            warnings=[] if page.steps else ["The page didn't list any cooking steps."],
+        )
+        return await self._with_conflicts(draft)
+
     async def revise(
         self, draft: RecipeDraft, request: str
     ) -> tuple[RecipeDraft, list[LearnedAmount]]:
         """Apply a correction. Also returns any vague words it redefined."""
         # A bare number answers "How many does it serve?". The model has read it
         # as an ingredient amount, so it isn't asked.
-        answer = _SERVINGS_ANSWER_RE.match(request)
-        if draft.servings is None and answer and int(answer[1]) > 0:
-            return draft.model_copy(update={"servings": int(answer[1])}), []
+        if servings := servings_answer(draft, request):
+            return draft.model_copy(update={"servings": servings}), []
 
         numbered = "\n".join(
             f"{n}. {i.item}: {i.quantity if i.quantity is not None else 'to taste'} {i.unit}"
@@ -289,8 +327,10 @@ class RecipeInterpreter:
         return draft.model_copy(update={"warnings": [*conflicts, *draft.warnings]})
 
     async def _read_ingredients(self, title: str, phrases: list[str]) -> list[Ingredient]:
+        return await self._read_lines(title, [p for x in phrases for p in split_phrase(x)])
+
+    async def _read_lines(self, title: str, phrases: list[str]) -> list[Ingredient]:
         vague = await self._rules.vague_amounts()
-        phrases = [part for phrase in phrases for part in split_phrase(phrase)]
         batches = [phrases[i : i + _BATCH_SIZE] for i in range(0, len(phrases), _BATCH_SIZE)]
         results = await asyncio.gather(*(self._read_batch(title, b) for b in batches))
         return [

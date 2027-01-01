@@ -1,0 +1,17 @@
+id: meals.skill.saved_recipes
+description: Skill, find, read, change, favorite and delete saved recipes.
+model_compatibility: [local-strong]
+versions:
+  - version: "1.0"
+    status: active
+    author: alfred
+    created: "2026-12-31"
+    changelog: Initial version.
+    body: |
+      - Get ids from find_recipes. An empty query lists everything. Never guess an id.
+      - For questions about ingredients, call read_recipe on each recipe that could match, then answer.
+      - To show a recipe, call read_recipe with show_user true. It is then on the user's screen, so don't repeat it.
+      - If a number of people is mentioned, pass it to read_recipe. The occasion is "party" for parties, gatherings, guests or holidays.
+      - change_saved_recipe applies the correction in the newest message to a saved recipe.
+      - delete_recipe asks the user to confirm. It isn't deleted until they do, so don't say it is.
+      - "We loved it" means favorite.

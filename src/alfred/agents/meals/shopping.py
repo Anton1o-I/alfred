@@ -30,7 +30,9 @@ class ShoppingList:
         for i in items:
             quantity, unit = i.quantity, normalize_unit(i.unit)
             if unit == _DOZEN:
-                quantity, unit = (quantity or 1) * 12, ""
+                # The model sometimes turns "two dozen" into 24 and keeps the word.
+                already_counted = quantity is not None and quantity >= 12
+                quantity, unit = (quantity if already_counted else (quantity or 1) * 12), ""
             params += [item_key(i.item), quantity, unit, i.section.value, recipe_id]
         await self._db.execute(
             "INSERT INTO shopping_items (item, quantity, unit, section, recipe_id) "
