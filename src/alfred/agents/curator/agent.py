@@ -253,10 +253,13 @@ async def _synthesize_item(
     user_context: dict[str, Any],  # accepted but intentionally not used in v1.2+
     prompt_fqn: str = "curator.synthesis",
     model_name: str = "local-default",
-) -> tuple[CandidateItem, SynthesisOutput | None]:
+) -> tuple[CandidateItem, SynthesisOutput | None, str]:
     """Synthesize one item. Per synthesis prompt v1.2, no user profile is
     passed — 'why it matters' is framed at the field/industry level, not
-    personalized to the reader."""
+    personalized to the reader.
+
+    Also returns the model that answered. It isn't the one asked for when the
+    gateway falls back."""
     prompt = (
         f"CONTENT TO SUMMARIZE:\n"
         f"Title: {item.title}\n"
@@ -281,10 +284,10 @@ async def _synthesize_item(
                 input_tokens=usage.input_tokens or 0,
                 output_tokens=usage.output_tokens or 0,
             )
-        return item, result.output
+        return item, result.output, result.response.model_name or model_name
     except Exception as e:
         log.warning("synthesis_failed", title=item.title[:60], error=str(e))
-        return item, None
+        return item, None, model_name
 
 
 # ── The agent class ──────────────────────────────────────────
@@ -461,6 +464,7 @@ class CuratorAgent(AgentBase):
         # 3. Synthesize — once per model
         models_to_run = [model_name] + ([compare_with] if compare_with else [])
         items_by_model: dict[str, list[CandidateItem]] = {}
+        written_by: dict[str, str] = {}
         total_usage = TokenUsage(model=model_name)
 
         for m in models_to_run:
@@ -494,12 +498,23 @@ class CuratorAgent(AgentBase):
             synth_results = await asyncio.gather(
                 *(synth_bounded(it) for it in run_items)
             )
-            for item, synth in synth_results:
+            for item, synth, _ in synth_results:
                 if synth is None:
                     continue
                 item.curated_summary = synth.summary
                 item.why_it_matters = synth.why_it_matters
-            items_by_model[m] = [it for it, s in synth_results if s is not None]
+            items_by_model[m] = [it for it, s, _ in synth_results if s is not None]
+            written_by[m] = ", ".join(sorted({used for _, s, used in synth_results if s}))
+
+        if not any(items_by_model.values()):
+            # Usually the monthly spend limit. Don't email an empty digest.
+            log.error("curator_synthesis_all_failed", items=len(top))
+            return AgentResult(
+                message="I found items for the digest, but couldn't write it. "
+                "The paid model is unavailable or the monthly spend limit is reached.",
+                data={"items_fetched": len(candidates), "items_surfaced": 0},
+                usage=total_usage,
+            )
 
         # 4. Render
         generated_at = datetime.now(UTC)
@@ -511,10 +526,10 @@ class CuratorAgent(AgentBase):
             outfile = cfg.output_dir / f"{generated_at.strftime('%Y-%m-%d')}-comparison.md"
         else:
             md = render_digest(
-                items_by_model[model_name], cfg.topics_by_id, model_name, generated_at
+                items_by_model[model_name], cfg.topics_by_id, written_by[model_name], generated_at
             )
             html = render_digest_html(
-                items_by_model[model_name], cfg.topics_by_id, model_name, generated_at
+                items_by_model[model_name], cfg.topics_by_id, written_by[model_name], generated_at
             )
             outfile = cfg.output_dir / f"{generated_at.strftime('%Y-%m-%d')}.md"
 
