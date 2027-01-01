@@ -4,9 +4,57 @@ Tracked work items not yet scheduled. Newest at top.
 
 ---
 
+## Shopping list: items to buy and a checklist page
+
+**Status:** Next up. Designed in `docs/shopping-list-design.md`, part 1
+is agreed. Confirm the page before building it.
+
+- The list names what to buy, with the recipe's amount in brackets: "Eggs (need 2)". Sizes
+  show only where the household has set one.
+- A phone page in the chat app to check things off. It's the same list chat uses.
+- Build the list text first, then the page.
+
+Before starting: commit the meals agent and 35B work from 2026-12-31, in this repo and in
+`llm-gateway`.
+
+---
+
+## Idea: grocery store API
+
+**Status:** Idea, not planned.
+
+Could add prices, aisles, sizes or a filled online cart. Kroger is thought to have a free
+one for its own stores; check its terms first. It ties the list to one chain, and "butter"
+has to be matched to one of dozens of products.
+
+---
+
+## Meals: photos, sending recipes, weekly plans
+
+**Status:** Not started. Designed in `docs/meals-agent-design.md` (stages 2 to 4).
+
+- Recipe photos from the phone, read by OpenAI. Needs a few real handwritten cards to
+  test with.
+- Emailing a recipe to a saved contact, after a yes.
+- Weekly dinner plan that builds the shopping list, then a dinner line in the briefings.
+
+---
+
+## Action log for calendar and chores
+
+**Status:** Not started.
+
+The meals agent logs every tool call and can say what it did and didn't do. Calendar
+and chores are fixed workflows and only write to the regular log. `LoggedToolset`
+(`scaffold/tools/`) would cover them if they ever become agents.
+
+---
+
 ## Spend page in Alfred chat
 
-**Status:** Not started. Proposed 2026-12-31, not yet approved.
+**Status:** Not started, low priority. The LiteLLM dashboard is live on Homepage
+as of 2026-12-31, but it's underwhelming and takes a few clicks to reach the
+numbers. Evaluate whether this page should replace it.
 
 A read-only page showing this month's spend against the limit, by app and by
 model. It uses the Tailscale login chat already checks, so there is no password.
@@ -15,8 +63,9 @@ or the limit.
 
 - Data: `app.gateway_spend.this_month()` in `src/scaffold/budget/gateway.py`.
 - Decide whether everyone on the chat allowlist sees it, or only the primary user.
-- Point an "AI Spend" Homepage tile at the page. The gateway port then doesn't
-  need to be on the tailnet.
+- The month's total and limit should be visible without a click.
+- Point the "AI Spend" Homepage tile at the page, then take the gateway port off
+  the tailnet.
 
 ---
 

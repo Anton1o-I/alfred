@@ -1,6 +1,7 @@
 # Meals agent: design
 
-Status: stage 1 is built (2026-12-30). Stages 2 to 4 are not.
+Status: stage 1 and link import are built (2026-12-31). Photos, sending to family and
+stages 3 and 4 are not.
 
 ## What it does
 
@@ -64,6 +65,8 @@ filter as a helper and keep reading labels.
 
 ## How the shopping list works
 
+A list of items to buy and a checklist page are designed in `docs/shopping-list-design.md`, not built.
+
 The model reads each ingredient line once, when the recipe is saved, and
 splits it into quantity, unit, item and store section. After that the list is
 plain arithmetic, so the same plan always gives the same list.
@@ -78,7 +81,7 @@ plain arithmetic, so the same plan always gives the same list.
 
 ## Turning your input into a recipe
 
-Typed recipes work today. Photos and links are stage 2.
+Typed recipes and links work today. Photos are stage 2.
 
 Typed text, photos and links all become the same draft. Nothing is saved
 until you've seen the draft and agreed.
@@ -120,9 +123,10 @@ The model needs `max_completion_tokens`; `LiteLLMClient.complete` sends
 
 **Links.** The page's embedded recipe data is read with the `recipe-scrapers`
 library, without the model. If a page has none, Alfred asks you to paste the
-text. The fetcher accepts only public http(s) addresses, re-checked on every
-redirect, with size and time limits. Otherwise a link could make Alfred
-request something on the home network.
+text. It never fills a gap itself. The fetcher (`scaffold/integrations/web_page.py`)
+accepts only public http(s) addresses, re-checked on every redirect, with size
+and time limits. Otherwise a link could make Alfred request something on the
+home network. Only links the user sent can be opened.
 
 ## Serving sizes
 
@@ -158,19 +162,21 @@ live in the database, never in the repo. Alfred sends only to saved contacts.
 The tools live in an MCP server, and Alfred is one of its users.
 
 ```
-Alfred chat / email ── meals workflow ──┐
-                                        ├── meals MCP tools ── SQLite
-Claude Code, Claude Desktop, others ────┘
+Alfred chat / email ── meals agent ── tools ──┐
+                                              ├── recipes, lists, rules ── SQLite
+Claude Code, Claude Desktop ── MCP server ────┘
 ```
 
-Alfred's workflow calls the tools through FastMCP's in-process client, so
-there is one definition of each tool and no extra service to keep running.
-Other apps connect by running `alfred meals-mcp`. `fastmcp` is already
-installed.
+The agent and the MCP server are two front doors to the same modules. The
+agent has its own tool definitions because its tools also check for a yes,
+follow the conversation's draft and report to the action log. Other apps connect
+by running `alfred meals-mcp`.
+
+MCP tools, for other apps:
 
 | Tool | Changes data |
 |---|---|
-| `interpret_recipe(text)`, `read_recipe_photo(image)`, `import_recipe(url)` | no, return a draft |
+| `interpret_recipe(text)`, `import_recipe(url)`, later `read_recipe_photo(image)` | no, return a draft |
 | `save_recipe`, `update_recipe`, `set_favorite` | yes |
 | `find_recipes`, `get_recipe`, `scale_recipe(id, people, occasion)` | no |
 | `set_preference`, `list_preferences` | set only |
@@ -180,14 +186,68 @@ installed.
 Sending email is deliberately not an MCP tool. Any connected app could then
 email your family without the confirm step. It stays in Alfred.
 
-The workflow keeps the tasks agent's shape: LangGraph with typed Pydantic AI
-specialists on `local-default`. Code decides which tool runs, not the model.
+### One turn
+
+```
+read_requests ─┬─ work ── debrief ─┬─ END
+               │    └──────────────┘ once more, if a request was skipped
+               └─ END (a confirmed delete)
+```
+
+1. **read_requests** lists the separate things the message asks for, and which
+   of them need a change. On a yes, requests that were waiting for it come back.
+2. **work** is a Pydantic AI agent on `local-strong`. It loads the skills it needs
+   (`save-recipe`, `saved-recipes`, `shopping-list`, `food-rules`) and calls their
+   tools one at a time.
+3. **debrief** runs when there was more than one request, or when something failed.
+   The model writes an overview from the log, and code checks it against the log.
+
+What code decides, whatever the model says:
+
+- A draft is saved only if the user saw it in an earlier message and this one is
+  a yes. A delete needs a clear yes, and code carries it out.
+- Typed ingredients have to be in the message. Linked ones come from the page.
+- A reply can't claim a change no tool made, or skip a request that needs one.
+- The same call isn't run twice in a turn.
+- Only tools listed under `meals` in `config/agents.yaml` exist for the agent.
+- Recipes and lists on screen are written by code, not retyped by the model.
+
+### The action log
+
+`LoggedToolset` (`scaffold/tools/`) wraps the whole toolset, so a new tool is
+logged without doing anything. A row goes into `agent_actions` when a call starts
+and is updated when it ends, so a crash leaves a trace. Rows hold arguments and
+summaries and are deleted after 30 days. The regular log and Phoenix get only the
+tool, status and time. To see what happened in recent chats:
+
+```sql
+SELECT started_at, tool, arguments, status, summary FROM agent_actions ORDER BY id DESC LIMIT 30;
+```
+
+If the overview doesn't match the log twice in a row, or the agent crashes, code
+writes it from the log: what was done, what wasn't, and what was asked.
+
+### Why an agent, and why this model
+
+Stage 1 was a fixed workflow: one action per message, chosen by the model. Given
+a link it had no action for, it invented a recipe from the words in the address.
+In a test of 13 conversations, three tries each, on the 35B model, the workflow with
+link import added passed 25 of 39. An agent that loads skills as needed passed 38.
+With every skill loaded up front it passed 32.
+
+Tool-calling agents need a gateway alias that uses LiteLLM's `ollama_chat/` prefix.
+With `ollama/` the model never sees tool results and repeats the call.
 
 ```
 src/alfred/agents/meals/
-    agent.py          wrapper + tracing span
-    workflow.py       graph, and one handler per action
-    mcp_server.py     tool definitions over the modules below
+    agent.py          one turn from message to reply
+    graph.py          the three steps, and the checks on a reply
+    toolbox.py        skills and tools
+    debrief.py        pure: does the overview match the log
+    approval.py       pure: is this message a yes
+    turn.py           what is kept during a turn and between turns
+    page_recipe.py    reads a web page's recipe data
+    mcp_server.py     the same abilities for other apps
     interpret.py      words to draft; checks on what the model returns
     recipes.py        saved recipes, drafts
     household.py      preferences, serving rules, vague words, allergy check
@@ -196,15 +256,15 @@ src/alfred/agents/meals/
     quantities.py     pure: read, convert, merge, format amounts
     schemas.py  outcomes.py  replies.py
 src/alfred/prompts/prompts/meals.*.yaml
-src/scaffold/storage/migrations/006_meals.sql
+src/scaffold/storage/migrations/006_meals.sql  009_agent_actions.sql
 config/meals.yaml     starting serving rules, pantry staples
 
-Later: photos.py, importer.py, sharing.py (stage 2), planning.py (stage 3)
+Later: photos.py, sharing.py (stage 2), planning.py (stage 3)
 ```
 
 Things the local model got wrong in testing, and the code that covers them:
 
-- It called made-up tools in the default output mode (8 failures in 8), so
+- The 14B called made-up tools in the default output mode (8 failures in 8), so typed
   replies are constrained to a schema with every field mandatory.
 - It edited ingredients nobody mentioned, so a change is applied only if its
   words appear in the request.
@@ -273,7 +333,7 @@ Each stage is usable alone and is its own commit.
 
 1. Built: MCP server, typed recipes with vague amounts, favorites, preferences,
    serving rules, shopping list.
-2. Photos, links and sending to family.
+2. Links: built. Photos and sending to family: not yet.
 3. Weekly plan: draft, change, approve, build the list.
 4. Dinner line and prep reminder in the briefings, plus the `/list` page.
 
