@@ -4,14 +4,47 @@ Tracked work items not yet scheduled. Newest at top.
 
 ---
 
+## Spend page in Alfred chat
+
+**Status:** Not started. Proposed 2026-12-31, not yet approved.
+
+A read-only page showing this month's spend against the limit, by app and by
+model. It uses the Tailscale login chat already checks, so there is no password.
+The LiteLLM dashboard has its own admin login and is only needed to change keys
+or the limit.
+
+- Data: `app.gateway_spend.this_month()` in `src/scaffold/budget/gateway.py`.
+- Decide whether everyone on the chat allowlist sees it, or only the primary user.
+- Point an "AI Spend" Homepage tile at the page. The gateway port then doesn't
+  need to be on the tailnet.
+
+---
+
+## Finish the spend tracking rollout
+
+**Status:** Gateway is live with the new config. The code in `home-agent`,
+`llm-gateway` and `codegen-mcp` is written but not committed (2026-12-31).
+
+- [ ] Commit and push the three repos, once approved.
+- [ ] `sudo systemctl restart alfred-chat alfred-server alfred-scheduler`. Until
+      then Alfred uses the master key, which skips the monthly limit, and no
+      spend alerts run.
+- [ ] Restart Claude Code so `codegen-mcp` picks up its own key.
+- [ ] Remove the unused `LITELLM_MASTER_KEY` from Alfred's `.env`.
+
+---
+
 ## Calendar create mistakes the scenarios keep catching
 
-**Status:** Not started. Both fail on nearly every run, and did before the
-calendar question work on 2026-12-31.
+**Status:** Not started. The first two fail on nearly every run, and did before
+the calendar question work on 2026-12-31.
 
 - `this_friday`: "this Friday" is booked on Thursday.
 - `explicit_calendar_date_with_duration`: the event is titled "Add a doctor
   appointment" instead of "Doctor appointment".
+- `relative_next_one_exclusion`: "Monday, not tomorrow, the next one" books
+  tomorrow. Requests like this went to the paid model until calendar became
+  local-only. The local model failed it 5 times out of 5.
 
 `named_periods` in `src/alfred/agents/calendar/query.py` works dates out in
 code for questions. The create prompt could use the same approach.
