@@ -102,16 +102,15 @@ class NotificationConfig(BaseModel):
     # `alfred.core.persona.resolve_persona`.
     personas: dict[str, dict[str, str]] = {}
 
-    # Tasks-shame escalating-tier copy. Each entry covers a closed range of
-    # overdue days (`min_days` inclusive; `max_days` inclusive or null for
-    # the open-ended top tier) and supplies the rendered strings the
-    # briefing uses. Keeping copy in YAML means tone shifts are a config
+    # Tasks-shame escalating-tier copy. Each entry says how many days
+    # overdue a chore must be to reach it, and supplies the rendered strings
+    # the briefing uses. Keeping copy in YAML means tone shifts are a config
     # change, not a code change.
     #
     # Expected keys per entry:
     #   tier: 1 | 2 | 3
     #   min_days: int
-    #   max_days: int | null
+    #   frequent_min_days: int, for chores due every day or two (default min_days)
     #   fallback_label: short suffix shown on the chore row ("5d overdue")
     #     used when the LLM roast specialist has no line for the chore
     #   row_prefix: glyph (·/!/!!) rendered before the label in plain text

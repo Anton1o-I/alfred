@@ -74,7 +74,7 @@ def _chore(
     title: str,
     assignee: str,
     overdue_days: int,
-    shame_after_days: int = 3,
+    shame_after_days: int = 0,
 ) -> ChoreStatus:
     """Build a ChoreStatus directly — bypasses the store for sim purposes."""
     now = datetime.now(ZoneInfo("America/Phoenix"))

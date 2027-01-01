@@ -12,14 +12,20 @@ Two surfaces live here:
 
 from __future__ import annotations
 
+from collections.abc import Collection
 from dataclasses import dataclass, field
 from html import escape
 from typing import Any
+
+from alfred.agents.tasks.schedule import is_frequent
 
 # Sentinel tier value for chores that are not eligible for a shame tier
 # (either not overdue yet, or overdue_days falls below the lowest tier's
 # `min_days`). Used by `shame_tier` and `_should_split_for_shame`.
 TIER_NONE: int = 0
+
+# Assignee slot for chores anyone at home can do.
+HOUSEHOLD = "household"
 
 
 @dataclass(frozen=True)
@@ -34,7 +40,7 @@ class ShameTierCopy:
 
     tier: int
     min_days: int
-    max_days: int | None  # None = open-ended top tier
+    frequent_min_days: int  # the same, for chores due every day or two
     fallback_label: str  # may contain "{days}" placeholder
     row_prefix: str
 
@@ -45,9 +51,7 @@ class ShameTierCopy:
 class ShameTierTable:
     """Tier-lookup table built from `NotificationConfig.shame_tiers`.
 
-    Resolution rule: `tier_for(overdue_days)` returns the first tier whose
-    `[min_days, max_days]` range contains `overdue_days`. Tiers are sorted
-    by `min_days` at construction so callers can rely on stable ordering.
+    A chore is in the highest tier whose starting day it has reached.
     """
 
     def __init__(self, entries: list[dict[str, Any]]) -> None:
@@ -57,7 +61,7 @@ class ShameTierTable:
                 ShameTierCopy(
                     tier=int(e["tier"]),
                     min_days=int(e["min_days"]),
-                    max_days=None if e.get("max_days") is None else int(e["max_days"]),
+                    frequent_min_days=int(e.get("frequent_min_days", e["min_days"])),
                     fallback_label=str(e.get("fallback_label", "{days}d overdue")),
                     row_prefix=str(e.get("row_prefix", "")),
                 )
@@ -65,15 +69,17 @@ class ShameTierTable:
         rows.sort(key=lambda r: r.min_days)
         self._rows = rows
 
-    def tier_for(self, overdue_days: int) -> int:
+    def tier_for(self, overdue_days: int, *, frequent: bool = False) -> int:
         """Return the tier (1..N) for an overdue_days value, or TIER_NONE."""
+        tier = TIER_NONE
         for row in self._rows:
-            if overdue_days < row.min_days:
-                continue
-            if row.max_days is not None and overdue_days > row.max_days:
-                continue
-            return row.tier
-        return TIER_NONE
+            if overdue_days >= (row.frequent_min_days if frequent else row.min_days):
+                tier = row.tier
+        return tier
+
+    @property
+    def lowest(self) -> int:
+        return self._rows[0].tier if self._rows else TIER_NONE
 
     def copy_for_tier(self, tier: int) -> ShameTierCopy | None:
         for row in self._rows:
@@ -85,45 +91,35 @@ class ShameTierTable:
         return bool(self._rows)
 
 
-def shame_tier(
-    overdue_days: int,
-    *,
-    table: ShameTierTable | None,
-) -> int:
-    """Return the shame tier (1..N) for a chore, or `TIER_NONE`.
+def shame_tier(status: Any, *, table: ShameTierTable | None) -> int:
+    """Return the shame tier (1..N) for a chore status, or `TIER_NONE`.
 
-    A chore is eligible the moment it is past its computed `next_due`
-    (`overdue_days >= 1`). The tier itself is selected purely from
-    `overdue_days` via the configured `ShameTierTable`. Returns
-    `TIER_NONE` if no table is configured, the chore isn't overdue,
-    or no tier range matches.
+    How often the chore is due sets how fast it climbs. If someone chose a
+    `shame_after_days`, shaming starts on that day instead.
     """
-    if table is None:
+    days = status.overdue_days
+    if table is None or days < 1:
         return TIER_NONE
-    if overdue_days < 1:
-        return TIER_NONE
-    return table.tier_for(overdue_days)
+    tier = table.tier_for(days, frequent=_is_frequent(status.chore))
+    chosen = status.chore.shame_after_days
+    if not chosen:
+        return tier
+    return max(tier, table.lowest) if days >= chosen else TIER_NONE
+
+
+def _is_frequent(chore: Any) -> bool:
+    return chore.recurrence_type != "once" and is_frequent(chore.recurrence_rule or {})
 
 
 def _should_split_for_shame(
     statuses: list[Any], table: ShameTierTable | None
 ) -> bool:
-    """Return True iff at least one non-household chore is at tier 2 or higher.
+    """Return True iff at least one chore is at tier 2 or higher.
 
-    Used by the daily briefing to decide whether to peel the shame chores
-    out into a separate "Alfred · Disappointed" email. Isolated as a
-    single predicate so the splitting decision stays one branch, not an
-    if-tree across multiple call sites.
+    The daily briefing then sends those chores in a separate
+    "Alfred · Disappointed" email.
     """
-    if table is None:
-        return False
-    for s in statuses:
-        if s.chore.assignee == "household":
-            continue
-        tier = shame_tier(s.overdue_days, table=table)
-        if tier >= 2:
-            return True
-    return False
+    return any(shame_tier(s, table=table) >= 2 for s in statuses)
 
 _FONT_STACK = (
     "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, "
@@ -155,17 +151,16 @@ def categorize_statuses(statuses: list[Any]) -> dict[str, list[Any]]:
     return out
 
 
-def shame_assignees(statuses: list[Any]) -> set[str]:
-    """Return the set of assignees whose chores are overdue (>= 1 day past due).
+def shame_assignees(statuses: list[Any], household: Collection[str]) -> set[str]:
+    """Return the user_ids with a chore overdue by a day or more.
 
-    'household' is intentionally excluded — shame only applies to chores
-    explicitly assigned to a person.
+    An overdue household chore counts against everyone in `household`.
     """
-    return {
-        s.chore.assignee
-        for s in statuses
-        if s.overdue_days >= 1 and s.chore.assignee != "household"
-    }
+    out: set[str] = set()
+    for s in statuses:
+        if s.overdue_days >= 1:
+            out |= set(household) if s.chore.assignee == HOUSEHOLD else {s.chore.assignee}
+    return out
 
 
 def _display_assignee(
@@ -188,11 +183,7 @@ def _bucket_overdue_by_tier(
     """
     out: dict[int, list[Any]] = {}
     for s in overdue:
-        if s.chore.assignee == "household":
-            tier = TIER_NONE
-        else:
-            tier = shame_tier(s.overdue_days, table=table)
-        out.setdefault(tier, []).append(s)
+        out.setdefault(shame_tier(s, table=table), []).append(s)
     return out
 
 
@@ -407,7 +398,7 @@ class ReplyPayload:
     rendering-agnostic and the layout can evolve without touching them.
 
     Fields:
-      header: short banner (HTML title + plain-text heading). Required.
+      header: short banner (HTML title + plain-text heading). Empty = none.
       title:  primary subject of the action — typically the chore title.
               Rendered as a prominent line above the fields table. Optional.
       fields: ordered (label, value) pairs rendered as a definition table.
@@ -417,7 +408,7 @@ class ReplyPayload:
       footer: optional small-text footnote (e.g. "id: trash · reply 'undo'").
     """
 
-    header: str
+    header: str = ""
     title: str | None = None
     fields: list[tuple[str, str]] = field(default_factory=list)
     body: str | None = None
@@ -427,9 +418,10 @@ class ReplyPayload:
 def render_reply_plain(payload: ReplyPayload) -> str:
     """Render a ReplyPayload as plain text suitable for the email body."""
     lines: list[str] = []
-    lines.append(payload.header)
-    lines.append("─" * max(len(payload.header), 14))
-    lines.append("")
+    if payload.header:
+        lines.append(payload.header)
+        lines.append("─" * max(len(payload.header), 14))
+        lines.append("")
 
     if payload.title:
         lines.append(payload.title)
@@ -488,8 +480,9 @@ def render_reply_html(payload: ReplyPayload) -> str:
         '<!doctype html><html><head><meta charset="utf-8"></head>',
         f'<body style="{_REPLY_BODY_STYLE}">',
         f'<div style="{_REPLY_CONTAINER_STYLE}">',
-        f'<p style="{_REPLY_HEADER_STYLE}">{escape(payload.header)}</p>',
     ]
+    if payload.header:
+        parts.append(f'<p style="{_REPLY_HEADER_STYLE}">{escape(payload.header)}</p>')
     if payload.title:
         parts.append(f'<h1 style="{_REPLY_TITLE_STYLE}">{escape(payload.title)}</h1>')
     if payload.fields:

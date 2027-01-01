@@ -28,23 +28,24 @@ personas:
 
 # Escalating-tone tiers for overdue chores in the daily briefing.
 # Tier 1 = neutral nudge, tier 2 = firm reminder, tier 3 = severe.
-# A chore is eligible for shame tiering only once its overdue_days has
-# crossed its own `shame_after_days` threshold; the tier itself is then
-# selected purely from overdue_days.
+# `min_days` is how many days overdue a chore must be to reach the tier.
+# `frequent_min_days` is the same for chores due every day or two, or on at
+# least four days a week. A chore's own `shame_after_days` overrides when
+# shaming starts.
 shame_tiers:
   - tier: 1
-    min_days: 2
-    max_days: 5
+    min_days: 3
+    frequent_min_days: 1
     fallback_label: "{days}d overdue"
     row_prefix: "·"
   - tier: 2
-    min_days: 6
-    max_days: 10
+    min_days: 7
+    frequent_min_days: 2
     fallback_label: "{days}d overdue"
     row_prefix: "!"
   - tier: 3
-    min_days: 11
-    max_days: null
+    min_days: 14
+    frequent_min_days: 4
     fallback_label: "{days}d overdue"
     row_prefix: "!!"
 

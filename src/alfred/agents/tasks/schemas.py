@@ -134,7 +134,7 @@ class ChoreDraft(BaseModel):
     )
     shame_after_days: int | None = Field(
         default=None,
-        description="Days overdue before public shame kicks in. Defaults to 3.",
+        description="Days overdue before shaming starts. Null unless the user gives a number.",
     )
     object: str | None = Field(
         default=None,

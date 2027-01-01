@@ -10,7 +10,7 @@ fallback label per chore_id, (d) tier ordering (most-severe first), and
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 
 import pytest
@@ -23,11 +23,11 @@ from alfred.agents.tasks.renderers import (
 from alfred.core.persona import Persona, resolve_persona
 
 TIERS: list[dict[str, Any]] = [
-    {"tier": 1, "min_days": 3, "max_days": 6, "fallback_label": "{days}d pending",
+    {"tier": 1, "min_days": 3, "fallback_label": "{days}d pending",
      "row_prefix": "·"},
-    {"tier": 2, "min_days": 7, "max_days": 13, "fallback_label": "{days}d overdue",
+    {"tier": 2, "min_days": 7, "fallback_label": "{days}d overdue",
      "row_prefix": "!"},
-    {"tier": 3, "min_days": 14, "max_days": None,
+    {"tier": 3, "min_days": 14,
      "fallback_label": "{days}d — two weeks pending", "row_prefix": "!!"},
 ]
 
@@ -36,8 +36,10 @@ TIERS: list[dict[str, Any]] = [
 class _FakeChore:
     title: str
     assignee: str
-    shame_after_days: int = 3
+    shame_after_days: int = 0
     id: str = "c1"
+    recurrence_type: str = "schedule"
+    recurrence_rule: dict[str, Any] = field(default_factory=lambda: {"frequency": "WEEKLY"})
 
 
 @dataclass

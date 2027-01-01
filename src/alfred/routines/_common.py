@@ -232,9 +232,7 @@ async def generate_chore_roasts(
 
     inputs: list[ChoreRoastInput] = []
     for s in overdue:
-        if s.chore.assignee == "household":
-            continue
-        tier = shame_tier(s.overdue_days, table=tier_table)
+        tier = shame_tier(s, table=tier_table)
         if tier < 1:
             continue
         chore_id = getattr(s.chore, "id", None)
@@ -290,7 +288,8 @@ async def fetch_chore_data(app: App, now_local: datetime, tz: ZoneInfo) -> dict:
         log.warning("briefing_chores_fetch_failed", error=str(e))
         return empty
     categorized = categorize_statuses(statuses)
-    shame_ids = sorted(shame_assignees(statuses))
+    everyone = [r.user_id for r in app.settings.notifications.recipients]
+    shame_ids = sorted(shame_assignees(statuses, everyone))
 
     table = ShameTierTable(app.settings.notifications.shame_tiers)
     split = _should_split_for_shame(statuses, table)
@@ -298,11 +297,7 @@ async def fetch_chore_data(app: App, now_local: datetime, tz: ZoneInfo) -> dict:
     non_shame_overdue: list[Any] = []
     if split:
         for s in categorized["overdue"]:
-            if s.chore.assignee == "household":
-                non_shame_overdue.append(s)
-                continue
-            tier = shame_tier(s.overdue_days, table=table)
-            if tier >= 2:
+            if shame_tier(s, table=table) >= 2:
                 shame_overdue.append(s)
             else:
                 non_shame_overdue.append(s)

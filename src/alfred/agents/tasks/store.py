@@ -9,11 +9,13 @@ from __future__ import annotations
 
 import json
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import date, datetime
 from typing import TYPE_CHECKING, Any
 from zoneinfo import ZoneInfo
 
 import structlog
+
+from alfred.agents.tasks.schedule import next_due_date
 
 if TYPE_CHECKING:
     from scaffold.storage.database import Database
@@ -29,7 +31,7 @@ class Chore:
     assignee: str
     recurrence_type: str  # "schedule" | "completion" | "once"
     recurrence_rule: dict[str, Any]
-    shame_after_days: int
+    shame_after_days: int  # 0 = nobody chose; how often it's due decides
     active: bool
     created_at: str
     due_date: str | None = None  # ISO date for one-time tasks
@@ -76,7 +78,7 @@ class ChoreStore:
         recurrence_type: str,
         recurrence_rule: dict[str, Any],
         description: str | None = None,
-        shame_after_days: int = 3,
+        shame_after_days: int = 0,
         due_date: str | None = None,
         object: str | None = None,  # noqa: A002 — column name, shadowing builtin is intentional
         qualifier: str | None = None,
@@ -242,7 +244,7 @@ class ChoreStore:
                 continue
             last_dt = _parse_db_dt(last.completed_at, tz) if last else None
             next_due = _compute_next_due(c, last_dt, now, tz)
-            overdue = (now.date() - next_due.date()).days
+            overdue = (now.astimezone(tz).date() - next_due.date()).days
             out.append(
                 ChoreStatus(
                     chore=c,
@@ -298,77 +300,20 @@ def _parse_db_dt(s: str, tz: ZoneInfo) -> datetime:
 def _compute_next_due(
     chore: Chore, last_completed: datetime | None, now: datetime, tz: ZoneInfo
 ) -> datetime:
-    """Compute when this chore is next due.
-
-    Schedule-based: walk the recurrence rule forward from today, return the next
-    occurrence (today inclusive if it matches).
-
-    Completion-based: anchor = last_completed (or chore.created_at if never).
-    Next due = anchor + interval-derived delta.
-    """
-    rule = chore.recurrence_rule or {}
+    """Start of the day this chore is due, in local time."""
     if chore.recurrence_type == "once":
-        # One-time: due_date is the answer (start of day in local tz).
-        if chore.due_date:
-            try:
-                d = datetime.fromisoformat(chore.due_date).date()
-            except ValueError:
-                d = now.date()
-            return datetime.combine(d, datetime.min.time(), tzinfo=tz)
-        # Fallback: treat as due today if due_date is missing.
-        return now.astimezone(tz).replace(hour=0, minute=0, second=0, microsecond=0)
-    if chore.recurrence_type == "completion":
-        anchor = last_completed or _parse_db_dt(chore.created_at, tz)
-        return anchor + _interval_delta(rule)
-    # schedule-based
-    return _next_schedule_occurrence(rule, now, tz)
+        day = _one_time_due_date(chore) or now.astimezone(tz).date()
+    else:
+        day = next_due_date(
+            chore.recurrence_rule or {},
+            last_done=last_completed.date() if last_completed else None,
+            added=_parse_db_dt(chore.created_at, tz).date(),
+        )
+    return datetime.combine(day, datetime.min.time(), tzinfo=tz)
 
 
-def _interval_delta(rule: dict[str, Any]) -> timedelta:
-    """How long between completion-based runs."""
-    freq = (rule.get("frequency") or "DAILY").upper()
-    interval = int(rule.get("interval") or 1)
-    if freq == "DAILY":
-        return timedelta(days=interval)
-    if freq == "WEEKLY":
-        return timedelta(weeks=interval)
-    if freq == "MONTHLY":
-        return timedelta(days=30 * interval)  # approximation
-    if freq == "YEARLY":
-        return timedelta(days=365 * interval)
-    return timedelta(days=interval)
-
-
-_DAY_MAP = {"MO": 0, "TU": 1, "WE": 2, "TH": 3, "FR": 4, "SA": 5, "SU": 6}
-
-
-def _next_schedule_occurrence(
-    rule: dict[str, Any], now: datetime, tz: ZoneInfo
-) -> datetime:
-    """Walk forward from today and return the next datetime that satisfies the rule.
-
-    Only handles DAILY / WEEKLY with optional BYDAY. MONTHLY/YEARLY fall back
-    to interval-based math from now.
-    """
-    freq = (rule.get("frequency") or "DAILY").upper()
-    # interval is honored implicitly via _interval_delta for non-weekly-byday paths
-    byday = [d.upper() for d in (rule.get("byday") or [])]
-    byday_ints = {_DAY_MAP[d] for d in byday if d in _DAY_MAP}
-
-    today = now.astimezone(tz).replace(hour=0, minute=0, second=0, microsecond=0)
-    horizon = today + timedelta(days=400)  # safety cap
-
-    if freq == "WEEKLY" and byday_ints:
-        d = today
-        while d < horizon:
-            if d.weekday() in byday_ints:
-                return d
-            d = d + timedelta(days=1)
-    if freq == "DAILY":
-        return today  # daily means due today every day
-    if freq == "WEEKLY":
-        # Weekly with no BYDAY → repeat every `interval` weeks from today
-        return today
-    if freq in {"MONTHLY", "YEARLY"}:
-        return today + _interval_delta(rule)
-    return today
+def _one_time_due_date(chore: Chore) -> date | None:
+    try:
+        return datetime.fromisoformat(chore.due_date or "").date()
+    except ValueError:
+        return None

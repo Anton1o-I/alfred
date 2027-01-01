@@ -29,7 +29,6 @@ if TYPE_CHECKING:
 log = structlog.get_logger()
 
 _DEFAULT_ASSIGNEE = "household"
-_DEFAULT_SHAME_DAYS = 3
 
 
 @dataclass(frozen=True)
@@ -145,7 +144,7 @@ class CreateSteps:
                 description=draft.get("description"),
                 recurrence_type=rec_type,
                 recurrence_rule=dict(draft.get("recurrence") or {}),
-                shame_after_days=draft.get("shame_after_days") or _DEFAULT_SHAME_DAYS,
+                shame_after_days=draft.get("shame_after_days") or 0,
                 due_date=draft.get("due_date_iso") if rec_type == "once" else None,
             )
         except Exception as e:  # noqa: BLE001 — shown to the user as an error

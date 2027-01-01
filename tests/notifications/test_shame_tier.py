@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 
 import pytest
@@ -17,13 +17,35 @@ from alfred.agents.tasks.renderers import (
 
 # Mirrors the production YAML so tier ranges stay realistic in tests.
 TIERS: list[dict[str, Any]] = [
-    {"tier": 1, "min_days": 2, "max_days": 5, "fallback_label": "{days}d overdue",
-     "row_prefix": "·"},
-    {"tier": 2, "min_days": 6, "max_days": 10, "fallback_label": "{days}d overdue",
-     "row_prefix": "!"},
-    {"tier": 3, "min_days": 11, "max_days": None,
-     "fallback_label": "{days}d overdue", "row_prefix": "!!"},
+    {"tier": 1, "min_days": 3, "frequent_min_days": 1, "row_prefix": "·"},
+    {"tier": 2, "min_days": 7, "frequent_min_days": 2, "row_prefix": "!"},
+    {"tier": 3, "min_days": 14, "frequent_min_days": 4, "row_prefix": "!!"},
 ]
+
+WEEKLY = {"frequency": "WEEKLY", "interval": 1}
+DAILY = {"frequency": "DAILY", "interval": 1}
+EVERY_OTHER_DAY = {"frequency": "DAILY", "interval": 2}
+
+
+@dataclass
+class _FakeChore:
+    assignee: str
+    title: str = "x"
+    shame_after_days: int = 0
+    recurrence_type: str = "schedule"
+    recurrence_rule: dict[str, Any] = field(default_factory=lambda: dict(WEEKLY))
+
+
+@dataclass
+class _FakeStatus:
+    overdue_days: int
+    chore: _FakeChore
+
+
+def _overdue(
+    days: int, after: int = 0, assignee: str = "primary", rule: dict[str, Any] = WEEKLY
+) -> _FakeStatus:
+    return _FakeStatus(days, _FakeChore(assignee, shame_after_days=after, recurrence_rule=rule))
 
 
 def _table() -> ShameTierTable:
@@ -31,49 +53,25 @@ def _table() -> ShameTierTable:
 
 
 @pytest.mark.parametrize(
-    ("overdue_days", "expected"),
-    [
-        (-1, TIER_NONE),  # not yet due
-        (0, TIER_NONE),   # due today, not overdue
-        (1, TIER_NONE),   # eligible but below tier 1's min_days=2
-        (2, 1),           # every-2-days chore, 4d since done → tier 1 fires
-        (5, 1),
-        (6, 2),
-        (10, 2),
-        (11, 3),
-        (60, 3),
-    ],
+    ("rule", "starts"),
+    [(WEEKLY, (3, 7, 14)), (DAILY, (1, 2, 4)), (EVERY_OTHER_DAY, (1, 2, 4))],
+    ids=["weekly", "daily", "every-other-day"],
 )
-def test_shame_tier_table(overdue_days: int, expected: int) -> None:
-    assert shame_tier(overdue_days, table=_table()) == expected
+def test_frequent_chores_climb_faster(rule: dict[str, Any], starts: tuple[int, ...]) -> None:
+    for tier, day in enumerate(starts, start=1):
+        assert shame_tier(_overdue(day - 1, rule=rule), table=_table()) == tier - 1
+        assert shame_tier(_overdue(day, rule=rule), table=_table()) == tier
+    assert shame_tier(_overdue(300, rule=rule), table=_table()) == 3
+
+
+def test_one_time_chores_use_the_slower_pace() -> None:
+    status = _overdue(2, rule=DAILY)
+    status.chore.recurrence_type = "once"
+    assert shame_tier(status, table=_table()) == TIER_NONE
 
 
 def test_shame_tier_returns_none_when_no_table() -> None:
-    assert shame_tier(20, table=None) == TIER_NONE
-
-
-def test_shame_tier_returns_none_when_no_range_matches() -> None:
-    # Gap table: only tier 2 (7-13d). Days 1-6 should fall through.
-    table = ShameTierTable(
-        [{"tier": 2, "min_days": 7, "max_days": 13, "fallback_label": "{days}d"}]
-    )
-    assert shame_tier(5, table=table) == TIER_NONE
-    assert shame_tier(10, table=table) == 2
-
-
-# ── _should_split_for_shame ─────────────────────────────────────────────────
-
-
-@dataclass
-class _FakeChore:
-    assignee: str
-    title: str = "x"
-
-
-@dataclass
-class _FakeStatus:
-    overdue_days: int
-    chore: _FakeChore
+    assert shame_tier(_overdue(20), table=None) == TIER_NONE
 
 
 def test_split_false_when_no_table() -> None:
@@ -101,38 +99,32 @@ def test_split_true_at_tier_3() -> None:
     assert _should_split_for_shame(statuses, _table()) is True
 
 
-def test_split_ignores_household_assignee() -> None:
-    statuses = [_FakeStatus(30, _FakeChore("household"))]
-    assert _should_split_for_shame(statuses, _table()) is False
+def test_split_counts_household_chores() -> None:
+    assert _should_split_for_shame([_overdue(8, assignee="household")], _table()) is True
 
 
 def test_split_mixed_tiers() -> None:
     statuses = [
         _FakeStatus(3, _FakeChore("primary")),       # tier 1
         _FakeStatus(8, _FakeChore("secondary")),     # tier 2 → triggers split
-        _FakeStatus(30, _FakeChore("household")),    # excluded
     ]
     assert _should_split_for_shame(statuses, _table()) is True
 
 
-# ── User-reported scenario: every-2-days chore, 4 days since last done ──────
+# ── Each chore's own threshold ──────────────────────────────────────────────
 
 
-def test_short_interval_chore_now_shames() -> None:
-    """Regression: 'every 2 days' chore last done 4 days ago.
+@pytest.mark.parametrize(
+    ("overdue_days", "after", "expected"),
+    [(1, 1, 1), (9, 10, TIER_NONE), (10, 10, 2), (0, 1, TIER_NONE)],
+)
+def test_a_chosen_number_decides_when_shaming_starts(
+    overdue_days: int, after: int, expected: int
+) -> None:
+    assert shame_tier(_overdue(overdue_days, after), table=_table()) == expected
 
-    next_due = last_done + 2 = 2 days ago → overdue_days = 2.
-    Previously the global shame_after_days=3 floor swallowed this. After
-    the gate change, tier 1 (min_days=2) fires.
-    """
-    assert shame_tier(2, table=_table()) == 1
 
-
-def test_shame_assignees_includes_1_day_overdue() -> None:
-    """shame_assignees previously gated on shame_after_days; now any overdue."""
-    statuses = [
-        _FakeStatus(1, _FakeChore("primary")),
-        _FakeStatus(0, _FakeChore("secondary")),
-        _FakeStatus(10, _FakeChore("household")),  # excluded
-    ]
-    assert shame_assignees(statuses) == {"primary"}
+def test_an_overdue_household_chore_counts_against_everyone() -> None:
+    members = ["primary", "secondary"]
+    assert shame_assignees([_overdue(1), _overdue(0, assignee="secondary")], members) == {"primary"}
+    assert shame_assignees([_overdue(1, assignee="household")], members) == set(members)
