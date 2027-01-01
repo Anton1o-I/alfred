@@ -87,6 +87,7 @@ class UpdateSteps:
                 "assignee": updated.assignee,
                 "recurrence_type": updated.recurrence_type,
                 "recurrence_rule": updated.recurrence_rule,
+                "due_date": updated.due_date,
                 "shame_after_days": updated.shame_after_days,
                 "changed_fields": list(fields),
             },

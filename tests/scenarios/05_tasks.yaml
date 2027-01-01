@@ -161,7 +161,7 @@
   expect:
     outcome: duplicate_existing
     active_count_after: 1
-    reply_contains: ["same chore"]
+    reply_contains: ["looks the same as"]
 
 - name: dedup_main_vs_hallway_bathroom_distinct
   kind: tasks
@@ -215,7 +215,7 @@
   # Same object + same qualifier — code returns 'high'.
   expect:
     active_count_after: 1
-    reply_contains: ["same chore"]
+    reply_contains: ["looks the same as"]
 
 - name: dedup_kitchen_vs_kitchen_counters_distinct
   kind: tasks
@@ -253,7 +253,7 @@
   expect:
     outcome: duplicate_needs_confirmation
     active_count_after: 1
-    reply_contains: ["might be the same"]
+    reply_contains: ["Is that the same as"]
 
 - name: dedup_legacy_no_shape_falls_back_to_llm
   kind: tasks

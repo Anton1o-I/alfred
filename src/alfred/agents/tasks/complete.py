@@ -49,7 +49,7 @@ class CompleteSteps:
         }
 
     async def cheer(self, state: TasksState) -> dict[str, Any]:
-        """Never fails. Without a line, the reply uses its plain "Chore completed" header."""
+        """Never fails. Without a line, the reply has no header."""
         done = state.get("completed_chore") or {}
         if not done.get("title") or not done.get("id"):
             return {"cheer_line": ""}

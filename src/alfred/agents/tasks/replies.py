@@ -4,26 +4,34 @@ One handler per `Outcome`, registered in a dispatch table. Each handler
 inspects the relevant pieces of state and returns a `ReplyPayload` — a
 structured record that the rendering layer turns into plain + HTML.
 
-This module owns the user-visible vocabulary: banners ("Chore added"),
-field labels ("Schedule", "Assignee"), and human-friendly value formatting
-(display names instead of user_id slots, "every 2 days" instead of the
-raw RRULE).
+This module owns the user-visible vocabulary: sentences,
+and human-friendly wording (display names instead of user_id slots, "every 2
+days" instead of the raw RRULE). Replies never show ids, settings the person
+didn't ask about, or a model's reasoning.
 """
 
 from __future__ import annotations
 
 from collections.abc import Callable
+from datetime import date
 from typing import Any
 
-from alfred.agents.tasks.formatting import format_incomplete_text, format_recurrence_human
+from alfred.agents.tasks.formatting import describe_schedule, format_incomplete_text
 from alfred.agents.tasks.outcomes import SUCCESS_OUTCOMES, Outcome
-from alfred.agents.tasks.renderers import ReplyPayload
+from alfred.agents.tasks.renderers import HOUSEHOLD, ReplyPayload
 
 # Assignee slot → fallback label when no display name is configured.
 _ASSIGNEE_FALLBACKS: dict[str, str] = {
     "household": "Household",
     "primary": "Primary",
     "secondary": "Secondary",
+}
+
+_ADJECTIVES: dict[str, str] = {
+    "every day": "daily",
+    "every week": "weekly",
+    "every month": "monthly",
+    "every year": "yearly",
 }
 
 
@@ -44,20 +52,36 @@ def humanize_assignee(assignee: str | None, name_map: dict[str, str]) -> str:
     return _ASSIGNEE_FALLBACKS.get(assignee, assignee.title())
 
 
-def _schedule_text(chore: dict[str, Any]) -> str:
-    """Human-readable schedule string for a chore record."""
+def _for_whom(chore: dict[str, Any], name_map: dict[str, str]) -> str:
+    who = humanize_assignee(chore.get("assignee"), name_map)
+    return "the household" if who == _ASSIGNEE_FALLBACKS[HOUSEHOLD] else who
+
+
+def _describe(chore: dict[str, Any], name_map: dict[str, str]) -> str:
+    """One sentence: who a chore is for and when. 'a daily chore for the household'."""
+    who = _for_whom(chore, name_map)
     if chore.get("recurrence_type") == "once":
-        return f"Due {chore.get('due_date') or 'unspecified'} (one-time)"
-    return format_recurrence_human(
-        chore.get("recurrence_rule") or {},
-        chore.get("recurrence_type") or "schedule",
-    )
+        return f"a one-time chore for {who}, due {_friendly_date(chore.get('due_date'))}"
+    rule = chore.get("recurrence_rule") or {}
+    adjective = _ADJECTIVES.get(describe_schedule(rule))
+    if adjective:
+        return f"a {adjective} chore for {who}"
+    return f"a chore for {who}, {describe_schedule(rule)}"
 
 
-def _shame_text(chore: dict[str, Any]) -> str:
-    days = chore.get("shame_after_days") or 3
-    suffix = "day" if days == 1 else "days"
-    return f"After {days} {suffix} overdue"
+def _friendly_date(iso: str | None) -> str:
+    try:
+        return date.fromisoformat((iso or "")[:10]).strftime("%A, %B %-d")
+    except ValueError:
+        return "today"
+
+
+def _title_of(state: dict[str, Any], chore_id: str | None) -> str:
+    """A tracked chore's title in quotes, so replies never show its id."""
+    for chore in state.get("active_chores") or []:
+        if chore["id"] == chore_id:
+            return f'"{chore["title"]}"'
+    return "one you already have"
 
 
 # ── Handlers ────────────────────────────────────────────────────────────────
@@ -68,62 +92,30 @@ def _shame_text(chore: dict[str, Any]) -> str:
 
 def _reply_created(state: dict[str, Any], name_map: dict[str, str]) -> ReplyPayload:
     c = state["created_chore"]
-    return ReplyPayload(
-        header="Chore added",
-        title=c["title"],
-        fields=[
-            ("Assignee", humanize_assignee(c.get("assignee"), name_map)),
-            ("Schedule", _schedule_text(c)),
-            ("Shame", _shame_text(c)),
-            ("ID", c["id"]),
-        ],
-    )
+    return ReplyPayload(body=f'Added "{c["title"]}". It\'s {_describe(c, name_map)}.')
 
 
-def _reply_completed(state: dict[str, Any], name_map: dict[str, str]) -> ReplyPayload:
-    c = state["completed_chore"]
-    # Cheer specialist supplies a contextual one-line header. Empty string
-    # (the documented failure mode) means we fall back to the static banner.
+def _reply_completed(state: dict[str, Any], _name_map: dict[str, str]) -> ReplyPayload:
+    # The cheer specialist writes a one-line header. It returns an empty
+    # string when it fails, and the sentence below stands on its own.
     cheer = (state.get("cheer_line") or "").strip()
-    header = cheer if cheer else "Chore completed"
     return ReplyPayload(
-        header=header,
-        title=c["title"],
-        fields=[
-            ("Completed by", humanize_assignee(c.get("completed_by"), name_map)),
-            ("At", c.get("completed_at", "—")),
-            ("ID", c["id"]),
-        ],
+        header=cheer, body=f'Marked "{state["completed_chore"]["title"]}" as done.'
     )
 
 
 def _reply_deleted(state: dict[str, Any], _name_map: dict[str, str]) -> ReplyPayload:
-    c = state["deleted_chore"]
-    return ReplyPayload(
-        header="Chore removed",
-        title=c["title"],
-        fields=[("ID", c["id"])],
-        body=(
-            "You won't get reminders for this chore anymore. "
-            "Existing completion history is preserved."
-        ),
-    )
+    title = state["deleted_chore"]["title"]
+    return ReplyPayload(body=f'Removed "{title}". You won\'t get reminders for it anymore.')
 
 
 def _reply_updated(state: dict[str, Any], name_map: dict[str, str]) -> ReplyPayload:
     c = state["updated_chore"]
-    changed = ", ".join(c.get("changed_fields", [])) or "(none)"
-    return ReplyPayload(
-        header="Chore updated",
-        title=c["title"],
-        fields=[
-            ("Assignee", humanize_assignee(c.get("assignee"), name_map)),
-            ("Schedule", _schedule_text(c)),
-            ("Shame", _shame_text(c)),
-            ("Changed", changed),
-            ("ID", c["id"]),
-        ],
-    )
+    text = f'Updated "{c["title"]}". It\'s now {_describe(c, name_map)}.'
+    if "shame_after_days" in (c.get("changed_fields") or []):
+        days = c["shame_after_days"]
+        text += f" I'll start nagging once it's {days} {'day' if days == 1 else 'days'} overdue."
+    return ReplyPayload(body=text)
 
 
 def _reply_listed(state: dict[str, Any], name_map: dict[str, str]) -> ReplyPayload:
@@ -166,67 +158,40 @@ def _reply_listed(state: dict[str, Any], name_map: dict[str, str]) -> ReplyPaylo
 
 
 def _reply_duplicate_existing(state: dict[str, Any], _name_map: dict[str, str]) -> ReplyPayload:
-    dup = state.get("duplicate_check") or {}
-    existing_id = dup.get("existing_chore_id") or "?"
-    reasoning = dup.get("reasoning", "")
+    existing = _title_of(state, (state.get("duplicate_check") or {}).get("existing_chore_id"))
     return ReplyPayload(
-        header="Duplicate chore",
-        fields=[("Existing chore", existing_id)],
         body=(
-            f"This looks like the same chore that's already on the list. "
-            f"{reasoning}\n\n"
-            "Did you mean to update the existing chore? Reply with what to change, "
-            "or 'add anyway' if it's actually a separate chore."
-        ),
+            f"That looks the same as {existing}, which is already on the list, so I didn't "
+            "add it. Tell me what to change about it, or say 'add anyway' if it's separate."
+        )
     )
 
 
 def _reply_duplicate_needs_confirmation(
     state: dict[str, Any], _name_map: dict[str, str]
 ) -> ReplyPayload:
-    dup = state.get("duplicate_check") or {}
-    existing_id = dup.get("existing_chore_id") or "?"
-    reasoning = dup.get("reasoning", "")
+    existing = _title_of(state, (state.get("duplicate_check") or {}).get("existing_chore_id"))
     return ReplyPayload(
-        header="Possible duplicate",
-        fields=[("Possibly matches", existing_id)],
         body=(
-            f"I think this might overlap with that existing chore. {reasoning}\n\n"
-            "Reply 'add anyway' to create it as a new chore, or describe the "
-            "difference so I can update the existing one instead."
-        ),
+            f"Is that the same as {existing}? Say 'add anyway' if it's a separate chore, "
+            "or tell me what to change about the existing one."
+        )
     )
 
 
 def _reply_target_needs_confirmation(
     state: dict[str, Any], _name_map: dict[str, str]
 ) -> ReplyPayload:
-    match = state.get("target_match") or {}
-    chore_id = match.get("chore_id") or "?"
-    reasoning = match.get("reasoning", "")
-    return ReplyPayload(
-        header="Need confirmation",
-        fields=[("Best guess", chore_id)],
-        body=(
-            f"I think you mean this chore. {reasoning}\n\n"
-            "Reply 'yes' to confirm, or give me more detail to pick a different one."
-        ),
-    )
+    guess = _title_of(state, (state.get("target_match") or {}).get("chore_id"))
+    return ReplyPayload(body=f"Do you mean {guess}? Say 'yes', or tell me which chore it is.")
 
 
 def _reply_target_not_found(
     state: dict[str, Any], _name_map: dict[str, str]
 ) -> ReplyPayload:
-    action = state.get("action") or "that"
     ref = (state.get("target_reference") or {}).get("reference") or ""
     tail = f" matching '{ref}'" if ref else ""
-    return ReplyPayload(
-        header="Need a bit more info",
-        body=(
-            f"I couldn't find a chore{tail} to {action}. "
-            "Reply with the chore id or a clearer name."
-        ),
-    )
+    return ReplyPayload(body=f"I couldn't find a chore{tail}. What's it called?")
 
 
 def _reply_incomplete(state: dict[str, Any], _name_map: dict[str, str]) -> ReplyPayload:
@@ -243,14 +208,9 @@ def _reply_unsupported(state: dict[str, Any], _name_map: dict[str, str]) -> Repl
     )
 
 
-def _reply_error(state: dict[str, Any], _name_map: dict[str, str]) -> ReplyPayload:
-    return ReplyPayload(
-        header="Something went wrong",
-        body=(
-            "Sorry — something went wrong while processing your chore: "
-            + state.get("error_message", "unknown error")
-        ),
-    )
+def _reply_error(_state: dict[str, Any], _name_map: dict[str, str]) -> ReplyPayload:
+    # The cause is in the logs; it means nothing to the person asking.
+    return ReplyPayload(body="Sorry, something went wrong with that chore. Please try again.")
 
 
 def _reply_clarification(_state: dict[str, Any], _name_map: dict[str, str]) -> ReplyPayload:

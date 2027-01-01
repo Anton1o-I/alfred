@@ -9,7 +9,7 @@ Layering mirrors the shame specialist:
 - This module owns the *prompts*.
 - The specialist (`specialist.py`) owns the *call*.
 - The renderer (`agents/tasks/replies.py`) consumes the resulting string
-  and substitutes it for the static "Chore completed" banner.
+  and puts it above the plain confirmation sentence.
 """
 
 from __future__ import annotations

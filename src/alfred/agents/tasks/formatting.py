@@ -8,7 +8,7 @@ in the whole graph module.
 from __future__ import annotations
 
 import re
-from typing import Final
+from typing import Any, Final
 
 # Articles dropped from titles after the first (verb) word during
 # normalization. "Take out the trash" → "Take out trash".
@@ -17,18 +17,21 @@ _ARTICLES: Final[frozenset[str]] = frozenset({"the", "a", "an"})
 # Trailing punctuation stripped from titles.
 _TITLE_TRAILING_PUNCT: Final[str] = ".!?,;:"
 
-# Mapping from RRULE frequency to its English unit + adjective.
+# Mapping from RRULE frequency to its English unit.
 _FREQ_UNIT: Final[dict[str, str]] = {
     "DAILY": "day",
     "WEEKLY": "week",
     "MONTHLY": "month",
     "YEARLY": "year",
 }
-_FREQ_ADJECTIVE: Final[dict[str, str]] = {
-    "DAILY": "daily",
-    "WEEKLY": "weekly",
-    "MONTHLY": "monthly",
-    "YEARLY": "yearly",
+_DAY_NAMES: Final[dict[str, str]] = {
+    "MO": "Monday",
+    "TU": "Tuesday",
+    "WE": "Wednesday",
+    "TH": "Thursday",
+    "FR": "Friday",
+    "SA": "Saturday",
+    "SU": "Sunday",
 }
 
 
@@ -68,37 +71,24 @@ def normalize_title(s: str) -> str:
     return cleaned
 
 
-def format_recurrence_human(rule: dict, rec_type: str) -> str:
-    """Render a recurrence rule + type as readable text for replies.
-
-    Examples:
-      ({freq: DAILY, interval: 2}, 'completion')
-          → 'every 2 days (completion-based)'
-      ({freq: WEEKLY, byday: [TU]}, 'schedule')
-          → 'weekly on TU (schedule-based)'
-      ({freq: WEEKLY, interval: 2, byday: [SA]}, 'schedule')
-          → 'every 2 weeks on SA (schedule-based)'
-    """
-    freq = (rule.get("frequency") or "").upper()
+def describe_schedule(rule: dict[str, Any]) -> str:
+    """Say how often a chore repeats: 'every 2 days', 'every Tuesday and Friday'."""
+    unit = _FREQ_UNIT.get((rule.get("frequency") or "").upper(), "day")
     interval = int(rule.get("interval") or 1)
-    byday = ",".join(rule.get("byday") or [])
-    unit = _FREQ_UNIT.get(freq, freq.lower() or "cycle")
-    if interval == 1:
-        base = _FREQ_ADJECTIVE.get(freq, freq.lower() or "every cycle")
-    else:
-        base = f"every {interval} {unit}s"
-    if byday:
-        base += f" on {byday}"
-    return f"{base} ({rec_type}-based)"
+    days = [_DAY_NAMES[d] for d in rule.get("byday") or [] if d in _DAY_NAMES]
+    on_days = " and ".join(filter(None, [", ".join(days[:-1]), *days[-1:]]))
+    if on_days and interval == 1:
+        return f"every {on_days}"
+    every = f"every {unit}" if interval == 1 else f"every {interval} {unit}s"
+    return f"{every} on {on_days}" if on_days else every
 
 
 def format_incomplete_text(issues: list[str]) -> str:
     """Body text for replies when the parse couldn't fill required fields."""
     return (
-        "I couldn't fully parse your chore request.\n"
-        "Issues: " + "; ".join(issues) + ".\n\n"
-        "Reply with the chore, who's doing it, and how often, e.g. "
-        "'Add chore: take out trash every Tuesday, household'."
+        f"I'm missing something: {'; '.join(issues)}.\n\n"
+        "Tell me the chore, who's doing it, and how often. For example: "
+        "'Take out the trash every Tuesday, anyone can do it'."
     )
 
 

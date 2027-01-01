@@ -3,7 +3,7 @@
 Wired into the tasks workflow: when the user emails "done — walked the
 dog" and the workflow lands `Outcome.COMPLETED`, the `generate_completion_cheer`
 node calls `generate_cheer()` with a single `CompletionCheerInput`. The
-returned string replaces the static "Chore completed" header in the
+returned string becomes the header of the
 reply email.
 
 Design constraints (mirror the shame specialist):
@@ -104,7 +104,7 @@ async def generate_cheer(
 
     Returns `""` on any failure (network error, malformed JSON, missing
     key, empty content). Callers MUST fall back to the static
-    "Chore completed" header when the result is empty.
+    plain confirmation sentence when the result is empty.
 
     Args:
       item: the single completed chore (title, assignee, id).

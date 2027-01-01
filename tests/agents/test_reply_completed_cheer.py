@@ -32,22 +32,22 @@ def test_reply_completed_uses_cheer_line_as_header() -> None:
     cheer = "The dog has filed an enthusiastic review."
     payload = build_payload(_completed_state(cheer), {"primary": "Antonio"})
     assert payload.header == cheer
-    assert payload.title == "Walk the dog"
-    # Fields are unchanged by the cheer-line substitution.
-    labels = [label for label, _ in payload.fields]
-    assert labels == ["Completed by", "At", "ID"]
+    assert payload.body == 'Marked "Walk the dog" as done.'
 
 
-def test_reply_completed_missing_cheer_falls_back_to_static_banner() -> None:
+def test_reply_completed_missing_cheer_leaves_just_the_sentence() -> None:
     payload = build_payload(_completed_state(None), {"primary": "Antonio"})
-    assert payload.header == "Chore completed"
+    assert payload.header == ""
+    assert payload.body == 'Marked "Walk the dog" as done.'
 
 
-def test_reply_completed_empty_cheer_falls_back_to_static_banner() -> None:
+def test_reply_completed_empty_cheer_leaves_just_the_sentence() -> None:
     payload = build_payload(_completed_state(""), {"primary": "Antonio"})
-    assert payload.header == "Chore completed"
+    assert payload.header == ""
+    assert payload.body == 'Marked "Walk the dog" as done.'
 
 
-def test_reply_completed_whitespace_cheer_falls_back_to_static_banner() -> None:
+def test_reply_completed_whitespace_cheer_leaves_just_the_sentence() -> None:
     payload = build_payload(_completed_state("   \n  "), {"primary": "Antonio"})
-    assert payload.header == "Chore completed"
+    assert payload.header == ""
+    assert payload.body == 'Marked "Walk the dog" as done.'
