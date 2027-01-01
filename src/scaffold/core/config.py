@@ -16,21 +16,18 @@ class LiteLLMConfig(BaseModel):
     """LiteLLM Proxy connection settings."""
 
     base_url: str = "http://localhost:4000"
-    api_key_env: str = "LITELLM_MASTER_KEY"
+    api_key_env: str = "LITELLM_API_KEY"
+    spend_key_env: str = "LITELLM_SPEND_KEY"
 
 
 class BudgetConfig(BaseModel):
-    """Token and dollar budget limits."""
+    """Token limits. The gateway enforces the dollar limit for every app."""
 
     per_request_max_tokens: int = 8192
     daily_agent_limits: dict[str, int] = {}
     global_daily_limit: int = 500_000
     global_monthly_limit: int = 10_000_000
-
-    # Dollar caps (0 = unlimited). Enforced in addition to token caps.
-    daily_agent_usd_limits: dict[str, float] = {}
-    global_daily_usd_limit: float = 5.0
-    global_monthly_usd_limit: float = 100.0
+    alert_percentages: list[int] = [50, 80, 100]
 
 
 class AgentConfig(BaseModel):

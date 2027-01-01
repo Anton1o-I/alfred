@@ -22,7 +22,7 @@ async def test_tools_work_over_stdio(tmp_path: Path) -> None:
     transport = StdioTransport(
         sys.executable,
         ["-m", "cli.main", "meals-mcp", "--config-dir", str(project / "config")],
-        env={"PYTHONPATH": str(REPO), "LITELLM_MASTER_KEY": "unused"},
+        env={"PYTHONPATH": str(REPO), "LITELLM_API_KEY": "unused"},
         cwd=str(elsewhere),
     )
     async with Client(transport) as client:

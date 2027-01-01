@@ -290,7 +290,7 @@ async def run_briefing_sim(output_dir: Path | None = None) -> int:
     out = output_dir or Path("data/sim_briefings")
     out.mkdir(parents=True, exist_ok=True)
 
-    litellm_client = LiteLLMClient()  # picks up LITELLM_BASE_URL + LITELLM_MASTER_KEY from env
+    litellm_client = LiteLLMClient()  # picks up LITELLM_BASE_URL + LITELLM_API_KEY from env
     tz = ZoneInfo("America/Phoenix")
 
     scenarios = _build_scenarios()

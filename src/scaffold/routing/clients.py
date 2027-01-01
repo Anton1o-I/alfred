@@ -29,11 +29,11 @@ class LiteLLMClient:
         self.base_url = base_url or os.environ.get(
             "LITELLM_BASE_URL", "http://localhost:4000"
         )
-        self._api_key = api_key or os.environ.get("LITELLM_MASTER_KEY")
+        self._api_key = api_key or os.environ.get("LITELLM_API_KEY")
         if not self._api_key:
             raise RuntimeError(
-                "LITELLM_MASTER_KEY is not set. Generate one with "
-                "`openssl rand -hex 32` and add it to .env before starting the agent."
+                "LITELLM_API_KEY is not set. Create one with "
+                "setup_keys.py in the llm-gateway repo and add it to .env."
             )
         self._client = AsyncOpenAI(
             base_url=f"{self.base_url}/v1",

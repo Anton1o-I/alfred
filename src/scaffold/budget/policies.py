@@ -29,16 +29,12 @@ class BudgetPolicy:
     async def check_request_allowed(
         self, agent_name: str, estimated_tokens: int = 0
     ) -> BudgetDecision:
-        """Check all budget levels: per-agent + global, tokens + dollars."""
+        """Check all budget levels: per-agent and global tokens."""
         agent_today = await self.get_agent_usage_today(agent_name)
         global_today = await self.get_global_usage_today()
         global_month = await self.get_global_usage_this_month()
-        agent_cost_today = await self.get_agent_cost_today(agent_name)
-        global_cost_today = await self.get_global_cost_today()
-        global_cost_month = await self.get_global_cost_this_month()
 
         agent_limit = self._config.daily_agent_limits.get(agent_name, 0)
-        agent_usd_limit = self._config.daily_agent_usd_limits.get(agent_name, 0.0)
 
         decision_base = dict(
             agent_used_today=agent_today,
@@ -47,9 +43,7 @@ class BudgetPolicy:
             global_daily_limit=self._config.global_daily_limit,
         )
 
-        # Token caps (0 = unlimited). Tokens are tracked for visibility but
-        # dollar caps are the real safety net for cloud spend; local Ollama
-        # has $0 cost, so token quotas there are just artificial friction.
+        # 0 = unlimited.
         if agent_limit > 0 and agent_today + estimated_tokens > agent_limit:
             return BudgetDecision(
                 allowed=False,
@@ -75,35 +69,6 @@ class BudgetPolicy:
                 allowed=False,
                 reason=f"Global monthly token limit reached "
                 f"({global_month:,}/{self._config.global_monthly_limit:,})",
-                **decision_base,
-            )
-
-        # Dollar caps (0 = unlimited)
-        if agent_usd_limit > 0 and agent_cost_today >= agent_usd_limit:
-            return BudgetDecision(
-                allowed=False,
-                reason=f"Agent '{agent_name}' daily $ limit reached "
-                f"(${agent_cost_today:.4f}/${agent_usd_limit:.2f})",
-                **decision_base,
-            )
-        if (
-            self._config.global_daily_usd_limit > 0
-            and global_cost_today >= self._config.global_daily_usd_limit
-        ):
-            return BudgetDecision(
-                allowed=False,
-                reason=f"Global daily $ limit reached "
-                f"(${global_cost_today:.4f}/${self._config.global_daily_usd_limit:.2f})",
-                **decision_base,
-            )
-        if (
-            self._config.global_monthly_usd_limit > 0
-            and global_cost_month >= self._config.global_monthly_usd_limit
-        ):
-            return BudgetDecision(
-                allowed=False,
-                reason=f"Global monthly $ limit reached "
-                f"(${global_cost_month:.4f}/${self._config.global_monthly_usd_limit:.2f})",
                 **decision_base,
             )
 
@@ -138,28 +103,3 @@ class BudgetPolicy:
             "WHERE strftime('%Y-%m', created_at) = strftime('%Y-%m', 'now')",
         )
         return row["total"] if row else 0
-
-    async def get_agent_cost_today(self, agent_name: str) -> float:
-        row = await self._db.fetch_one(
-            "SELECT COALESCE(SUM(estimated_cost_usd), 0.0) as total "
-            "FROM budget_usage "
-            "WHERE agent_name = ? AND date(created_at) = date('now')",
-            (agent_name,),
-        )
-        return float(row["total"]) if row else 0.0
-
-    async def get_global_cost_today(self) -> float:
-        row = await self._db.fetch_one(
-            "SELECT COALESCE(SUM(estimated_cost_usd), 0.0) as total "
-            "FROM budget_usage "
-            "WHERE date(created_at) = date('now')",
-        )
-        return float(row["total"]) if row else 0.0
-
-    async def get_global_cost_this_month(self) -> float:
-        row = await self._db.fetch_one(
-            "SELECT COALESCE(SUM(estimated_cost_usd), 0.0) as total "
-            "FROM budget_usage "
-            "WHERE strftime('%Y-%m', created_at) = strftime('%Y-%m', 'now')",
-        )
-        return float(row["total"]) if row else 0.0

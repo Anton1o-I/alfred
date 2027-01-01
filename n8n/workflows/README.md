@@ -80,6 +80,7 @@ cleanup commit.
 | `alfred-daily-briefing.json` | briefing | `0 19 * * *` (daily 19:00) | daily | `daily_briefing` |
 | `alfred-weekly-preview.json` | briefing | `0 18 * * 0` (Sun 18:00) | weekly | `weekly_preview` |
 | `alfred-weekly-research-curator.json` | curator | `0 4 * * 1` (Mon 04:00) | none | `weekly_research_curator` |
+| `alfred-spend-alert.json` | spend_alert | `5 * * * *` (hourly) | none | `spend_alert` |
 
 `tests/scheduler/test_n8n_workflows.py` checks these files against
 `config/settings.yaml`.

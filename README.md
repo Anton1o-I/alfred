@@ -53,7 +53,7 @@ Key architectural rules:
 
 - Every LLM call flows through the LiteLLM Proxy. Agents never reach a provider SDK directly. This is what makes "swap Phi-4 for Mistral" or "route this kind of request to Claude instead" a config change rather than a code change.
 - Each agent has an explicit tool allowlist enforced by the orchestrator. The calendar agent cannot call the web; the research agent cannot modify the calendar.
-- Budget enforcement is dual-layer. Per-call cost is read from LiteLLM's response header and recorded in a SQLite ledger. Both token caps and dollar caps are checked before dispatch, per agent and globally.
+- The gateway tracks dollars and enforces one monthly limit across every app that uses it. Alfred checks its own token caps before dispatch.
 - The intent router fails closed. If no agent confidently matches a request, the orchestrator returns a polite refusal rather than silently dispatching to a default agent.
 - Audio never leaves the home network. faster-whisper runs on the local GPU; transcripts stay on the device.
 
@@ -78,7 +78,7 @@ Key architectural rules:
 Two budget axes are enforced before any agent dispatch:
 
 - **Token caps** per agent per day, plus global daily and monthly limits.
-- **Dollar caps** per agent per day, plus global daily and monthly limits. Local Ollama calls cost zero by definition, so the dollar caps effectively constrain cloud (Claude) spend.
+- **Monthly dollar limit**, enforced by the gateway. Past it, paid models stop and local ones keep working. Alfred emails the primary user at each of `budget.alert_percentages`.
 
 Caps are configured in `config/settings.yaml`. If any cap is hit, the orchestrator refuses the request with a message naming which budget was exhausted.
 
@@ -101,7 +101,7 @@ src/alfred/
   agents/            AgentBase + concrete agents (calendar, ...)
   routing/           LiteLLM proxy client (thin OpenAI SDK wrapper)
   core/              Pydantic models, config, constants, exceptions
-  budget/            Token + dollar enforcement policy and ledger
+  budget/            Token limits and ledger, gateway spend reader
   tools/             Tool base class, registry, per-agent ACL
   notifications/     Notification routing (iMessage, email)
   topics/            Dynamic topic interest store shared across agents
@@ -128,12 +128,12 @@ uv sync
 
 # Configure secrets
 cp .env.example .env
-# edit .env — at minimum, set ANTHROPIC_API_KEY and LITELLM_MASTER_KEY
+# edit .env — at minimum, set LITELLM_API_KEY and LITELLM_SPEND_KEY
 
 # Bring up the supporting services
 docker compose up -d
 
-# Clone llm-gateway, follow its README, and use the same LITELLM_MASTER_KEY in both .env files
+# Clone llm-gateway, follow its README, and run setup_keys.py there to get Alfred's two keys
 git clone https://github.com/Anton1o-I/llm-gateway ../llm-gateway
 
 # Once the gateway is up, pull the local models
@@ -151,7 +151,7 @@ Calendar setup requires a Google Cloud OAuth client — see [`docs/calendar-setu
 ```
 alfred ask <message>         One-shot question to the orchestrator
 alfred chat                  Interactive conversational mode
-alfred budget                Show token and dollar spend by period
+alfred budget                Show this month's spend, by app and model
 alfred health                Check whether LiteLLM, DB, and agents are alive
 alfred topics                List active topics of interest
 alfred add-topic <name>      Add a topic (priority: high/normal/low)

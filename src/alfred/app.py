@@ -16,6 +16,7 @@ from alfred.prompts import load_prompt
 from alfred.topics.store import TopicStore
 from scaffold.agents.registry import AgentRegistry
 from scaffold.audit.logger import AuditLogger
+from scaffold.budget.gateway import GatewaySpend
 from scaffold.budget.policies import BudgetPolicy
 from scaffold.budget.tracker import BudgetTracker
 from scaffold.core.config import Settings, init_settings
@@ -49,6 +50,7 @@ class App:
     tool_registry: ToolRegistry
     routine_registry: RoutineRegistry
     litellm_client: LiteLLMClient
+    gateway_spend: GatewaySpend
     inbox_poller: Any = None  # InboxPoller | None — typed loosely to keep import chain quiet
 
     async def shutdown(self) -> None:
@@ -180,6 +182,9 @@ async def create_app(
         tool_registry=tool_registry,
         routine_registry=routine_registry,
         litellm_client=litellm_client,
+        gateway_spend=GatewaySpend(
+            settings.litellm.base_url, os.environ.get(settings.litellm.spend_key_env, "")
+        ),
         inbox_poller=inbox_poller,
     )
 
@@ -194,11 +199,13 @@ def _build_routine_registry() -> RoutineRegistry:
     from alfred.inbox.routine import run_inbox_poll
     from alfred.routines.daily_briefing import run_daily_briefing
     from alfred.routines.morning_briefing import run_morning_briefing
+    from alfred.routines.spend_alert import run_spend_alert
     from alfred.routines.weekly_preview import run_weekly_preview
 
     registry = RoutineRegistry()
     registry.register("inbox", run_inbox_poll)
     registry.register("curator", run_curator_routine)
+    registry.register("spend_alert", run_spend_alert)
     registry.register_modes(
         "briefing",
         {

@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 
 import click
+import httpx
 import structlog
 from dotenv import load_dotenv
 
@@ -385,17 +386,18 @@ async def _ask(message: str) -> None:
 async def _show_budget() -> None:
     app = await _get_app()
     try:
-        for period in ("today", "week", "month"):
-            summary = await app.budget_tracker.get_spend_summary(period)
-            click.echo(f"\n── {period.upper()} ──")
-            click.echo(f"  Total tokens: {summary.total_tokens:,}")
-            click.echo(f"  Total cost:   ${summary.total_cost_usd:.4f}")
-            if summary.by_agent:
-                click.echo("  By agent:")
-                for agent, tokens in summary.by_agent.items():
-                    click.echo(f"    {agent}: {tokens:,}")
+        month = await app.gateway_spend.this_month()
+    except httpx.HTTPError as e:
+        raise click.ClickException(f"Can't read spend from the gateway: {e}") from e
     finally:
         await app.shutdown()
+    click.echo(f"\n${month.spent:.2f} of ${month.limit:.2f} this month, all apps")
+    click.echo(f"Resets {month.resets_on:%B %-d}")
+    for label, amounts in (("By app", month.by_app), ("By model", month.by_model)):
+        if amounts:
+            click.echo(f"\n{label}:")
+        for name, dollars in amounts.items():
+            click.echo(f"  {name}: ${dollars:.4f}")
 
 
 async def _run_scheduler() -> None:
