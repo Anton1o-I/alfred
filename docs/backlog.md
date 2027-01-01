@@ -14,9 +14,6 @@ is agreed. Confirm the page before building it.
 - A phone page in the chat app to check things off. It's the same list chat uses.
 - Build the list text first, then the page.
 
-Before starting: commit the meals agent and 35B work from 2026-12-31, in this repo and in
-`llm-gateway`.
-
 ---
 
 ## Idea: grocery store API
