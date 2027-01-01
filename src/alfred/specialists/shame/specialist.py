@@ -7,7 +7,7 @@ dict is threaded through to the chore renderers, which substitute the
 roast for the static `fallback_label`.
 
 Design constraints:
-- Local model only (qwen3:14b via `local-default`). No cloud escalation.
+- Local model only (`local-default`). No cloud escalation.
 - Higher temperature (0.85) for variety; same chore-set should not yield
   the same lines two days in a row.
 - One batched call per briefing — never one call per chore.
@@ -28,6 +28,7 @@ from pydantic import BaseModel, Field
 
 from alfred.prompts import load_prompt
 from alfred.specialists.shame.prompts import build_roast_prompt
+from scaffold.routing.typed_models import reply_format
 
 log = structlog.get_logger()
 _tracer = trace.get_tracer("scaffold.notifications.shame_roast")
@@ -149,6 +150,7 @@ async def generate_roasts(
                     {"role": "user", "content": prompt},
                 ],
                 temperature=_ROAST_TEMPERATURE,
+                response_format=reply_format(ChoreRoastOutput),
                 max_tokens=1024,
             )
         except Exception as e:  # noqa: BLE001

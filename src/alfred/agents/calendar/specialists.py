@@ -8,7 +8,7 @@ from pydantic import BaseModel
 from pydantic_ai import Agent
 
 from alfred.prompts import load_prompt
-from scaffold.routing.typed_models import chat_model
+from scaffold.routing.typed_models import chat_model, form
 
 if TYPE_CHECKING:
     from pydantic_ai.usage import RunUsage
@@ -22,7 +22,7 @@ def make_specialist[T: BaseModel](
 ) -> Agent[None, T]:
     return Agent(
         model=chat_model(client, model_name),
-        output_type=output_type,
+        output_type=form(output_type),
         system_prompt=load_prompt("shared.typed_output").text,
     )
 

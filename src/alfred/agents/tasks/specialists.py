@@ -36,7 +36,7 @@ from alfred.agents.tasks.schemas import (
     TargetReference,
 )
 from alfred.prompts import load_prompt
-from scaffold.routing.typed_models import chat_model
+from scaffold.routing.typed_models import chat_model, form
 
 if TYPE_CHECKING:
     from scaffold.routing.clients import LiteLLMClient
@@ -58,7 +58,7 @@ def _build_agent[T: BaseModel](
     model = chat_model(litellm_client, model_name)
     return Agent(
         model=model,
-        output_type=output_type,
+        output_type=form(output_type),
         system_prompt=load_prompt("shared.typed_output").text,
     )
 

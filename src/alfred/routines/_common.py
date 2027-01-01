@@ -20,7 +20,7 @@ from zoneinfo import ZoneInfo
 import structlog
 from pydantic_ai import Agent
 
-from scaffold.routing.typed_models import chat_model
+from scaffold.routing.typed_models import chat_model, form
 
 if TYPE_CHECKING:
     from alfred.app import App
@@ -36,7 +36,7 @@ _FONT_STACK = (
 
 def _make_narrative_agent(litellm_client, output_type: type, model_name: str) -> Agent:
     model = chat_model(litellm_client, model_name)
-    return Agent(model=model, output_type=output_type)
+    return Agent(model=model, output_type=form(output_type))
 
 
 def _escape(s: str) -> str:

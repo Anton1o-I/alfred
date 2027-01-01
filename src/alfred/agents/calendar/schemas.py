@@ -6,13 +6,28 @@ The field descriptions reach the model too, so changing one changes behavior.
 
 from __future__ import annotations
 
-from datetime import date
-from typing import Literal
+from datetime import date, datetime
+from typing import Annotated, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import AfterValidator, Field
+
+from scaffold.routing.typed_models import ModelReply
 
 
-class IntentClassification(BaseModel):
+def _full_time(value: str) -> str:
+    """Add the seconds the model may leave off. Google Calendar requires them."""
+    if "T" not in value:
+        return value
+    try:
+        return datetime.fromisoformat(value).isoformat()
+    except ValueError:
+        return value  # the workflow asks the user about a time it can't read
+
+
+IsoTime = Annotated[str, AfterValidator(_full_time)]
+
+
+class IntentClassification(ModelReply):
     """Output of the intent-classifier node."""
 
     action: Literal["create", "delete", "update", "query", "clarify"] = Field(
@@ -21,7 +36,7 @@ class IntentClassification(BaseModel):
     reasoning: str = Field(default="", description="One short sentence.")
 
 
-class RecurrenceRule(BaseModel):
+class RecurrenceRule(ModelReply):
     """How an event repeats. Maps directly onto iCalendar RRULE."""
 
     frequency: Literal["DAILY", "WEEKLY", "MONTHLY", "YEARLY"] = Field(
@@ -45,22 +60,18 @@ class RecurrenceRule(BaseModel):
     )
 
 
-class EventDraft(BaseModel):
+class EventDraft(ModelReply):
     """Output of the event-parser node."""
 
     title: str = Field(description="Concise human-readable event name.")
-    start_iso: str | None = Field(
+    start_iso: IsoTime | None = Field(
         default=None,
         description=(
-            "ISO 8601 with timezone offset. **Leave null if the user did NOT "
-            "give a clear date AND time** — never guess. The downstream "
-            "validator will fall through to asking the user for clarification "
-            "when this is null, which is exactly the right behavior for "
-            "vague requests like 'schedule a meeting next week' (no day) "
-            "or 'coffee with Eric tomorrow' (no time)."
+            "ISO 8601 with timezone offset. Set whenever the user gives a day, "
+            "relative or not, and a clock time. Null if either one is missing."
         ),
     )
-    end_iso: str | None = Field(
+    end_iso: IsoTime | None = Field(
         default=None,
         description=(
             "ISO 8601 with timezone offset. Leave null whenever start_iso is "
@@ -80,7 +91,7 @@ class EventDraft(BaseModel):
     )
 
 
-class DeleteTarget(BaseModel):
+class DeleteTarget(ModelReply):
     """Output of the delete-parser node — what event(s) to remove."""
 
     intent_summary: str = Field(
@@ -102,7 +113,7 @@ class DeleteTarget(BaseModel):
     )
 
 
-class EventReference(BaseModel):
+class EventReference(ModelReply):
     """Reference to an existing calendar event — shared by delete and update."""
 
     intent_summary: str = Field(
@@ -123,20 +134,20 @@ class EventReference(BaseModel):
     )
 
 
-class UpdateEventDraft(BaseModel):
+class UpdateEventDraft(ModelReply):
     """Output of the update-parser node — what event to modify and how."""
 
     target: EventReference = Field(
         description="Which existing event the user wants to change."
     )
-    new_start_iso: str | None = Field(
+    new_start_iso: IsoTime | None = Field(
         default=None,
         description=(
             "New start time in ISO 8601 with timezone offset. Set only if the "
             "user explicitly moves/reschedules the event. Null otherwise."
         ),
     )
-    new_end_iso: str | None = Field(
+    new_end_iso: IsoTime | None = Field(
         default=None,
         description=(
             "New end time in ISO 8601 with timezone offset. If the user gives a "
@@ -170,7 +181,7 @@ class UpdateEventDraft(BaseModel):
         )
 
 
-class EventMatchDecision(BaseModel):
+class EventMatchDecision(ModelReply):
     """Output of the match-reasoning node — which event (if any) was matched.
 
     Shared by delete and update, through `matching.EventMatcher`.
@@ -194,7 +205,7 @@ class EventMatchDecision(BaseModel):
     )
 
 
-class CalendarQuestion(BaseModel):
+class CalendarQuestion(ModelReply):
     """What the person wants to know."""
 
     start_date: date | None = Field(
@@ -219,7 +230,7 @@ class CalendarQuestion(BaseModel):
     )
 
 
-class EventMatches(BaseModel):
+class EventMatches(ModelReply):
     """Which listed events the question is about."""
 
     reasoning: str = Field(

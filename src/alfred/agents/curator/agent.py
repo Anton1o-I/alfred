@@ -30,7 +30,7 @@ from alfred.prompts import load_prompt
 from scaffold.agents.base import AgentBase, AgentContext, AgentHelp, AgentResult
 from scaffold.core.models import TokenUsage
 from scaffold.routing.clients import LiteLLMClient
-from scaffold.routing.typed_models import chat_model
+from scaffold.routing.typed_models import chat_model, form
 
 log = structlog.get_logger()
 _tracer = trace.get_tracer("alfred.curator.agent")
@@ -142,7 +142,7 @@ def _build_triage_agent(
     model = chat_model(litellm_client, model_name)
     agent = Agent(
         model=model,
-        output_type=TriageBatchOutput,
+        output_type=form(TriageBatchOutput),
         system_prompt=prompt.body,
     )
     return agent, prompt.fqn

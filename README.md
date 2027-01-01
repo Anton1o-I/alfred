@@ -137,7 +137,7 @@ docker compose up -d
 git clone https://github.com/Anton1o-I/llm-gateway ../llm-gateway
 
 # Once the gateway is up, pull the local models
-docker exec alfred-ollama ollama pull qwen3:14b
+docker exec alfred-ollama ollama pull qwen3.5:35b-a3b
 docker exec alfred-ollama ollama pull qwen3.5:9b
 
 # Smoke test

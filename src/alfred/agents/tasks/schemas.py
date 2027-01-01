@@ -9,7 +9,9 @@ from __future__ import annotations
 
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import Field
+
+from scaffold.routing.typed_models import ModelReply
 
 # Concrete assignee values the workflow understands. Kept here (not Outcome)
 # because they overlap with RecipientConfig.user_id slots, not with workflow
@@ -19,7 +21,7 @@ RecurrenceType = Literal["schedule", "completion", "once"]
 Confidence = Literal["high", "medium", "none"]
 
 
-class TargetReference(BaseModel):
+class TargetReference(ModelReply):
     """The natural-language phrase the user used to refer to an existing chore.
 
     Defined here (above IntentClassification) so the router schema can
@@ -35,7 +37,7 @@ class TargetReference(BaseModel):
     )
 
 
-class IntentClassification(BaseModel):
+class IntentClassification(ModelReply):
     """First-pass router decision — what does the user want to do?"""
 
     action: Literal["create", "complete", "list", "delete", "update", "clarify"] = (
@@ -56,7 +58,7 @@ class IntentClassification(BaseModel):
     reasoning: str = Field(default="", description="One short sentence.")
 
 
-class ChoreRecurrence(BaseModel):
+class ChoreRecurrence(ModelReply):
     """How the chore repeats. Parallels the calendar RecurrenceRule shape."""
 
     frequency: Literal["DAILY", "WEEKLY", "MONTHLY", "YEARLY"] = Field(
@@ -72,7 +74,7 @@ class ChoreRecurrence(BaseModel):
     )
 
 
-class ChoreDraft(BaseModel):
+class ChoreDraft(ModelReply):
     """Parsed chore from the user's message."""
 
     id: str | None = Field(
@@ -147,7 +149,7 @@ class ChoreDraft(BaseModel):
     )
 
 
-class DuplicateCheckDecision(BaseModel):
+class DuplicateCheckDecision(ModelReply):
     """LLM-fallback dedup result. The deterministic shape-based path returns
     the same shape via code, not via this schema."""
 
@@ -168,7 +170,7 @@ class DuplicateCheckDecision(BaseModel):
     )
 
 
-class TargetMatch(BaseModel):
+class TargetMatch(ModelReply):
     """Which active chore the user means."""
 
     confidence: Confidence = Field(
@@ -188,7 +190,7 @@ class TargetMatch(BaseModel):
     )
 
 
-class ChoreUpdateDraft(BaseModel):
+class ChoreUpdateDraft(ModelReply):
     """What to change on an existing chore."""
 
     target_reference: str = Field(

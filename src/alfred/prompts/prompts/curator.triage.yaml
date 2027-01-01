@@ -5,7 +5,7 @@ description: >
   before the synthesis step.
 model_compatibility:
   - "qwen2.5:14b-instruct-q4_K_M"
-  - "qwen3.5:9b"
+  - "qwen3.5:35b-a3b"
   - "claude-sonnet-4-6"
   - "claude-opus-4-7"
 

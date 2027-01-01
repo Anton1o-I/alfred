@@ -7,7 +7,7 @@ returned string becomes the header of the
 reply email.
 
 Design constraints (mirror the shame specialist):
-- Local model only (qwen3:14b via `local-default`). No cloud escalation.
+- Local model only (`local-default`). No cloud escalation.
 - Higher temperature (0.9) for variety.
 - One call per completion — the input is always a single chore, never a
   batch (a completion email is one chore).
@@ -28,6 +28,7 @@ from pydantic import BaseModel
 
 from alfred.prompts import load_prompt
 from alfred.specialists.celebrate.prompts import build_cheer_prompt
+from scaffold.routing.typed_models import reply_format
 
 log = structlog.get_logger()
 _tracer = trace.get_tracer("alfred.specialists.completion_cheer")
@@ -128,6 +129,7 @@ async def generate_cheer(
                     {"role": "user", "content": prompt},
                 ],
                 temperature=_CHEER_TEMPERATURE,
+                response_format=reply_format(CompletionCheerLine),
                 max_tokens=256,
             )
         except Exception as e:  # noqa: BLE001

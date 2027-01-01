@@ -2,11 +2,11 @@ id: calendar.create
 description: "Reads a new event's title, times, place and repeat rule."
 model_compatibility: [local-default]
 versions:
-  - version: "1.0"
+  - version: "1.1"
     status: active
     author: alfred
     created: "2026-12-31"
-    changelog: Moved out of the code, text unchanged.
+    changelog: Say when a date and time are clear, so the larger local model fills them in.
     body: |
       Extract the event the user wants to schedule.
 
@@ -20,17 +20,22 @@ versions:
       - start_iso and end_iso must be ISO 8601 with the timezone offset for {timezone_name}.
       - If a duration is not specified but start_iso IS set, default end to   start + 1 hour.
       - location: ONLY physical places ('Cafe Luna', '123 Main St') or   video links ('Zoom', 'meet.google.com/abc'). Do NOT put people's   names here — they belong in the title.
-      - description: optional free-form notes the user explicitly provides.
+      - description: extra notes the user explicitly gives. Null otherwise. Never a copy of the request.
 
-      DO NOT GUESS DATES OR TIMES. If the user did not give a clear date AND
-      time, leave start_iso and end_iso as null. The system will ask the user
-      for clarification rather than booking a wrong event. Examples:
+      Dates and times: a day and a clock time together are clear, and then
+      start_iso and end_iso must both be filled in. A relative day is a day: look
+      it up in the table above. 'Noon' and 'midnight' are clock times. For a
+      repeating event, use its first occurrence. Examples:
+      - 'Dentist on Wednesday at 4' → both fields filled in
+      - 'Put gym down for 6-7am the day after tomorrow' → both fields filled in
+      - 'Piano every Monday at 5pm' → both fields filled in, for the first Monday
+
+      If the day or the clock time is missing, don't guess it. Leave start_iso and
+      end_iso as null and the system will ask. Examples:
       - 'Schedule a meeting next week' → start_iso=null, end_iso=null (no specific day, no time)
       - 'Coffee with Eric tomorrow' → start_iso=null, end_iso=null (has a date but no time)
       - 'Meeting at 3pm to review the budget' → start_iso=null, end_iso=null (has a time but no date)
       - 'Lunch with Sarah on May 20 at 12:30pm' → both fields filled in
-      Returning null is the correct, expected behavior for vague requests.
-      Filling in invented values silently books wrong events.
 
       Recurrence:
       - Leave recurrence null for one-off events.
