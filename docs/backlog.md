@@ -20,20 +20,6 @@ or the limit.
 
 ---
 
-## Finish the spend tracking rollout
-
-**Status:** Gateway is live with the new config. The code in `home-agent`,
-`llm-gateway` and `codegen-mcp` is written but not committed (2026-12-31).
-
-- [ ] Commit and push the three repos, once approved.
-- [ ] `sudo systemctl restart alfred-chat alfred-server alfred-scheduler`. Until
-      then Alfred uses the master key, which skips the monthly limit, and no
-      spend alerts run.
-- [ ] Restart Claude Code so `codegen-mcp` picks up its own key.
-- [ ] Remove the unused `LITELLM_MASTER_KEY` from Alfred's `.env`.
-
----
-
 ## Calendar create mistakes the scenarios keep catching
 
 **Status:** Not started. The first two fail on nearly every run, and did before
