@@ -195,6 +195,10 @@ _CHAT_PAGE = """<!doctype html>
   .wordmark .tag { font-size: 0.72rem; letter-spacing: 0.08em; text-transform: uppercase;
     color: var(--ink-muted); }
 
+  .actions { display: flex; gap: 8px; }
+  .actions .help { white-space: nowrap; }
+  @media (max-width: 440px) { .wordmark .tag { display: none; } }
+
   main { flex: 1; overflow-y: auto; padding: 22px; display: flex; flex-direction: column;
     gap: 16px; }
   .row { display: flex; flex-direction: column; max-width: 82%; gap: 4px; }
@@ -259,12 +263,22 @@ _CHAT_PAGE = """<!doctype html>
 
   @media (prefers-reduced-motion: reduce) { .thinking span, .cursor { animation: none; } }
 </style>
+<script>
+  // Runs before the page is drawn, so a saved theme doesn't flash the other one.
+  try {
+    const saved = localStorage.getItem('alfred-theme');
+    if (saved === 'dark' || saved === 'light') document.documentElement.dataset.theme = saved;
+  } catch { /* storage is blocked; follow the device */ }
+</script>
 </head>
 <body>
 <div id="app">
   <header>
     <div class="wordmark"><h1>Alfred</h1><span class="tag">household</span></div>
-    <button class="help" id="help" type="button">What can you do?</button>
+    <div class="actions">
+      <button class="help" id="help" type="button">What can you do?</button>
+      <button class="help" id="theme" type="button"></button>
+    </div>
   </header>
   <main id="thread" aria-live="polite"></main>
   <footer>
@@ -282,6 +296,31 @@ _CHAT_PAGE = """<!doctype html>
   const form = document.getElementById('composer');
   const input = document.getElementById('input');
   const sendBtn = form.querySelector('button[type="submit"]');
+
+  const themeBtn = document.getElementById('theme');
+  const deviceDark = matchMedia('(prefers-color-scheme: dark)');
+
+  // Follows the device until someone picks a theme; the pick is kept on that device.
+  function otherTheme() {
+    const device = deviceDark.matches ? 'dark' : 'light';
+    const current = document.documentElement.dataset.theme || device;
+    return current === 'dark' ? 'light' : 'dark';
+  }
+
+  function labelThemeButton() {
+    const next = otherTheme();
+    themeBtn.textContent = next === 'dark' ? 'Dark' : 'Light';
+    themeBtn.setAttribute('aria-label', 'Switch to ' + next + ' mode');
+  }
+
+  themeBtn.addEventListener('click', () => {
+    const next = otherTheme();
+    document.documentElement.dataset.theme = next;
+    try { localStorage.setItem('alfred-theme', next); } catch { /* lasts until reload */ }
+    labelThemeButton();
+  });
+  deviceDark.addEventListener('change', labelThemeButton);
+  labelThemeButton();
 
   // Fills the box instead of sending, so an example can be edited first.
   function useExample(text) {
