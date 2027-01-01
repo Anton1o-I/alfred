@@ -18,23 +18,6 @@ class IntentClassification(BaseModel):
     action: Literal["create", "delete", "update", "query", "clarify"] = Field(
         description="What the user wants to do with the calendar."
     )
-    complexity: Literal["simple", "complex"] = Field(
-        default="simple",
-        description=(
-            "How hard the request is to reason about. "
-            "simple: one event with clear, explicit date+time and a "
-            "straightforward title (e.g. 'Schedule lunch with Sarah on May 20 at 12:30pm'). "
-            "complex: needs careful reasoning. Set this to 'complex' if ANY of "
-            "the following apply: "
-            "(1) negation phrasing ('Monday, not tomorrow, the next one'); "
-            "(2) multiple events or actions in one email; "
-            "(3) relative-to-relative dates ('the Wednesday after next', "
-            "'the Tuesday after my doctor appointment'); "
-            "(4) ambiguous identification of an existing event for delete/update; "
-            "(5) the user explicitly says it's complicated or asks you to think carefully. "
-            "When in doubt, prefer simple — escalation has a cost."
-        ),
-    )
     reasoning: str = Field(default="", description="One short sentence.")
 
 

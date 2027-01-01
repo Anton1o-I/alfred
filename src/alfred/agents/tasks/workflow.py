@@ -116,13 +116,11 @@ def _intent_classifier(specialist: Specialist[IntentClassification]) -> Any:
         log.info(
             "tasks_intent_classified",
             action=intent.action,
-            complexity=intent.complexity,
             reasoning=intent.reasoning[:120],
             list_target=intent.list_target.reference if intent.list_target else None,
         )
         updates = {
             "action": intent.action,
-            "complexity": intent.complexity,
             **invocation.updates,
         }
         whose = intent.list_target.reference.strip() if intent.list_target else ""

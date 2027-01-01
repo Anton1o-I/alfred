@@ -3,11 +3,10 @@
 Encapsulates the repeated pattern that used to live inline in every LLM
 node:
 
-  1. Build a local + cloud Pydantic AI agent pair for a given output type.
-  2. Pick which pool to run against based on `complexity` in state.
-  3. Run the prompt, catch errors, accumulate input/output token counts
+  1. Build a Pydantic AI agent on the local model for a given output type.
+  2. Run the prompt, catch errors, accumulate input/output token counts
      into state.
-  4. Surface the parsed output plus a state-update dict that the node can
+  3. Surface the parsed output plus a state-update dict that the node can
      merge with its own keys.
 
 `Specialist` exposes a single `invoke(prompt, state)` method returning
@@ -48,10 +47,6 @@ log = structlog.get_logger()
 # TasksState TypedDict can't drift.
 _INPUT_TOKENS_KEY = "input_tokens"
 _OUTPUT_TOKENS_KEY = "output_tokens"
-
-# Sentinel model alias used for cloud routing. The actual cloud model is
-# configured in llm-gateway's `config/litellm.yaml`; we just point at the alias here.
-_CLOUD_MODEL_ALIAS = "cloud-default"
 
 
 def _build_agent[T: BaseModel](
@@ -95,14 +90,9 @@ class SpecialistInvocation[T: BaseModel]:
 
 
 class Specialist[T: BaseModel]:
-    """Local + cloud agent pair for one output type, plus the invoke path.
+    """One typed call to the local model, with failures turned into `output=None`."""
 
-    Selection between local and cloud is driven by `state["complexity"]`
-    (set by the intent classifier). The cloud agent is always built —
-    classify_intent decides whether to use it.
-    """
-
-    __slots__ = ("_local", "_cloud", "_local_model", "_log_event")
+    __slots__ = ("_agent", "_model", "_log_event")
 
     def __init__(
         self,
@@ -111,15 +101,9 @@ class Specialist[T: BaseModel]:
         local_model_name: str,
         log_event: str,
     ) -> None:
-        self._local = _build_agent(litellm_client, local_model_name, output_type)
-        self._cloud = _build_agent(litellm_client, _CLOUD_MODEL_ALIAS, output_type)
-        self._local_model = local_model_name
+        self._agent = _build_agent(litellm_client, local_model_name, output_type)
+        self._model = local_model_name
         self._log_event = log_event
-
-    def _pick(self, state: dict[str, Any]) -> tuple[Agent, str]:
-        if state.get("complexity") == "complex":
-            return self._cloud, _CLOUD_MODEL_ALIAS
-        return self._local, self._local_model
 
     async def invoke(
         self,
@@ -132,15 +116,14 @@ class Specialist[T: BaseModel]:
         token deltas (so accumulators don't reset). The caller decides
         what outcome to set.
         """
-        agent, model_label = self._pick(state)
         try:
-            result = await agent.run(prompt)
+            result = await self._agent.run(prompt)
         except Exception as e:  # noqa: BLE001 — broad on purpose, agents raise many types
-            log.error(self._log_event + "_failed", error=str(e), model=model_label)
+            log.error(self._log_event + "_failed", error=str(e), model=self._model)
             return SpecialistInvocation(
                 output=None,
                 updates=_token_updates(state, 0, 0),
-                model_label=model_label,
+                model_label=self._model,
             )
         usage = result.usage()
         return SpecialistInvocation(
@@ -150,7 +133,7 @@ class Specialist[T: BaseModel]:
                 usage.input_tokens or 0,
                 usage.output_tokens or 0,
             ),
-            model_label=model_label,
+            model_label=self._model,
         )
 
 
@@ -160,8 +143,8 @@ class SpecialistRegistry:
 
     Built once at graph-compile time, then closed over by the node
     functions. Keeping them in one struct means the nodes touch
-    `specialists.parse.invoke(...)` rather than juggling six local/cloud
-    pairs in their closure.
+    `specialists.parse.invoke(...)` rather than juggling six
+    agents in their closure.
     """
 
     intent: Specialist[IntentClassification]

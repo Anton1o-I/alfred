@@ -61,7 +61,7 @@ from alfred.agents.calendar.schemas import (
     IntentClassification,
     UpdateEventDraft,
 )
-from alfred.agents.calendar.specialists import SpecialistPair, add_usage, make_specialist
+from alfred.agents.calendar.specialists import add_usage, make_specialist
 from alfred.agents.calendar.state import UPCOMING_DAYS, CalendarState
 from alfred.agents.calendar.update import UpdateSteps
 from alfred.prompts import load_prompt
@@ -147,12 +147,10 @@ def _intent_classifier(agent: Agent[None, IntentClassification]) -> Any:
         log.info(
             "calendar_intent_classified",
             action=intent.action,
-            complexity=intent.complexity,
             reasoning=intent.reasoning[:120],
         )
         return {
             "action": intent.action,
-            "complexity": intent.complexity,
             **add_usage(state, result.usage()),
         }
 
@@ -189,17 +187,13 @@ def build_calendar_graph(
     such as "what do I have today?" cover chores.
     """
 
-    def pair(output_type: type) -> SpecialistPair:
-        return SpecialistPair.build(litellm_client, model_name, output_type)
-
     def local(output_type: type) -> Agent:
         return make_specialist(litellm_client, model_name, output_type)
 
-    matcher = EventMatcher(calendar_client, pair(EventMatchDecision))
-    create = CreateSteps(calendar_client, pair(EventDraft))
-    delete = DeleteSteps(calendar_client, pair(DeleteTarget), matcher)
-    update = UpdateSteps(calendar_client, pair(UpdateEventDraft), matcher)
-    # Sorting messages and answering questions always stay on the local model.
+    matcher = EventMatcher(calendar_client, local(EventMatchDecision))
+    create = CreateSteps(calendar_client, local(EventDraft))
+    delete = DeleteSteps(calendar_client, local(DeleteTarget), matcher)
+    update = UpdateSteps(calendar_client, local(UpdateEventDraft), matcher)
     queries = CalendarQueries(
         calendar=calendar_client,
         question_agent=local(CalendarQuestion),

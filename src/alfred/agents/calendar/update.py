@@ -16,8 +16,9 @@ from alfred.agents.calendar.state import CalendarState, message_and_dates
 from alfred.prompts import load_prompt
 
 if TYPE_CHECKING:
+    from pydantic_ai import Agent
+
     from alfred.agents.calendar.schemas import UpdateEventDraft
-    from alfred.agents.calendar.specialists import SpecialistPair
 
 log = structlog.get_logger()
 
@@ -25,14 +26,13 @@ log = structlog.get_logger()
 @dataclass(frozen=True)
 class UpdateSteps:
     calendar: Any  # CalendarClient or a stand-in
-    parser: SpecialistPair[UpdateEventDraft]
+    parser: Agent[None, UpdateEventDraft]
     matcher: EventMatcher
 
     async def parse(self, state: CalendarState) -> dict[str, Any]:
-        agent, model = self.parser.pick(state)
         prompt = load_prompt("calendar.update").fill(**message_and_dates(state))
         try:
-            result = await agent.run(prompt)
+            result = await self.parser.run(prompt)
         except Exception as e:  # noqa: BLE001
             log.error("calendar_update_parse_failed", error=str(e))
             return {
@@ -45,7 +45,6 @@ class UpdateSteps:
             "calendar_update_target_parsed",
             intent_summary=draft.target.intent_summary,
             has_change=draft.has_any_change(),
-            model=model,
         )
         updates: dict[str, Any] = {
             "update_target": {

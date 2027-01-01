@@ -17,7 +17,7 @@ from alfred.agents.calendar.state import CalendarState
 from alfred.prompts import load_prompt
 
 if TYPE_CHECKING:
-    from alfred.agents.calendar.specialists import SpecialistPair
+    from pydantic_ai import Agent
 
 log = structlog.get_logger()
 
@@ -40,7 +40,7 @@ _STOPWORDS = frozenset({
 @dataclass(frozen=True)
 class EventMatcher:
     calendar: Any  # CalendarClient or a stand-in
-    matcher: SpecialistPair[EventMatchDecision]
+    matcher: Agent[None, EventMatchDecision]
 
     def candidates(self, target: dict[str, Any], timezone_name: str, verb: Verb) -> dict[str, Any]:
         """Every event on the day given, or in the next 30 days if none was."""
@@ -108,9 +108,8 @@ class EventMatcher:
             email_body=state["email_body"],
             candidates_block="\n".join(_candidate_line(e) for e in events),
         )
-        agent, model = self.matcher.pick(state)
         try:
-            result = await agent.run(prompt)
+            result = await self.matcher.run(prompt)
         except Exception as e:  # noqa: BLE001
             log.error("calendar_match_reason_failed", intent_kind=verb, error=str(e))
             return _decision("none", None, f"reasoning failed: {e}")
@@ -128,7 +127,6 @@ class EventMatcher:
             event_id=(result.output.event_id or "")[:40],
             reasoning=why[:120],
             keyword_matches=keyword_count,
-            model=model,
         )
         return {
             **_decision(confidence, result.output.event_id, why),

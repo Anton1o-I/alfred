@@ -22,7 +22,6 @@ class CalendarState(TypedDict, total=False):
 
     # Classification
     action: str
-    complexity: str  # "simple" → local-default; "complex" → cloud-default
 
     # Parsed event (for create branch)
     parsed_event: dict

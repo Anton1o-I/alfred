@@ -25,7 +25,6 @@ class TasksState(TypedDict, total=False):
 
     # Classification (filled by classify_intent)
     action: str
-    complexity: str
 
     # Create branch
     parsed_chore: dict

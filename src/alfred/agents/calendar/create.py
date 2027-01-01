@@ -14,8 +14,9 @@ from alfred.agents.calendar.state import CalendarState, message_and_dates
 from alfred.prompts import load_prompt
 
 if TYPE_CHECKING:
+    from pydantic_ai import Agent
+
     from alfred.agents.calendar.schemas import EventDraft
-    from alfred.agents.calendar.specialists import SpecialistPair
 
 log = structlog.get_logger()
 
@@ -25,13 +26,12 @@ _REQUIRED_FIELDS = ("title", "start_iso", "end_iso")
 @dataclass(frozen=True)
 class CreateSteps:
     calendar: Any  # CalendarClient or a stand-in
-    parser: SpecialistPair[EventDraft]
+    parser: Agent[None, EventDraft]
 
     async def parse(self, state: CalendarState) -> dict[str, Any]:
-        agent, model = self.parser.pick(state)
         prompt = load_prompt("calendar.create").fill(**message_and_dates(state))
         try:
-            result = await agent.run(prompt)
+            result = await self.parser.run(prompt)
         except Exception as e:  # noqa: BLE001
             log.error("calendar_event_parse_failed", error=str(e))
             return _incomplete([f"parse_error: {e}"])
@@ -41,7 +41,6 @@ class CreateSteps:
             title=event.title,
             start_iso=event.start_iso,
             end_iso=event.end_iso,
-            model=model,
         )
         return {"parsed_event": event.model_dump(), **add_usage(state, result.usage())}
 

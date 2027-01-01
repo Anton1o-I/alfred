@@ -41,15 +41,6 @@ class IntentClassification(BaseModel):
     action: Literal["create", "complete", "list", "delete", "update", "clarify"] = (
         Field(description="What the user wants to do.")
     )
-    complexity: Literal["simple", "complex"] = Field(
-        default="simple",
-        description=(
-            "How hard the request is to reason about. simple: one action, "
-            "explicit chore name or single recurrence rule. complex: multiple "
-            "chores in one email, ambiguous identification of an existing "
-            "chore, or unusual recurrence phrasing. When in doubt, prefer simple."
-        ),
-    )
     list_target: TargetReference | None = Field(
         default=None,
         description=(

@@ -14,8 +14,9 @@ from alfred.agents.calendar.state import CalendarState, message_and_dates
 from alfred.prompts import load_prompt
 
 if TYPE_CHECKING:
+    from pydantic_ai import Agent
+
     from alfred.agents.calendar.schemas import DeleteTarget
-    from alfred.agents.calendar.specialists import SpecialistPair
 
 log = structlog.get_logger()
 
@@ -23,14 +24,13 @@ log = structlog.get_logger()
 @dataclass(frozen=True)
 class DeleteSteps:
     calendar: Any  # CalendarClient or a stand-in
-    parser: SpecialistPair[DeleteTarget]
+    parser: Agent[None, DeleteTarget]
     matcher: EventMatcher
 
     async def parse(self, state: CalendarState) -> dict[str, Any]:
-        agent, model = self.parser.pick(state)
         prompt = load_prompt("calendar.delete").fill(**message_and_dates(state))
         try:
-            result = await agent.run(prompt)
+            result = await self.parser.run(prompt)
         except Exception as e:  # noqa: BLE001
             log.error("calendar_delete_parse_failed", error=str(e))
             return {
@@ -43,7 +43,6 @@ class DeleteSteps:
             "calendar_delete_target_parsed",
             intent_summary=target.intent_summary,
             date_hint_iso=target.date_hint_iso,
-            model=model,
         )
         return {
             "delete_target": target.model_dump(),
